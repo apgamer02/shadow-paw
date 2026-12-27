@@ -1,5 +1,6 @@
 // Builds the 3D world for a mission from its data.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { roofToBox, roofUnder, type Mission, type Roof } from '../data/levels/types';
 import type { Box } from './physics';
 import { makeCat, makeCoin, makeRat, type CatModel } from './characters';
@@ -14,6 +15,12 @@ export interface GuardActor {
   /** 0..1 position along the patrol */
   t: number;
   dir: 1 | -1;
+  /** Seconds left being dizzy after Miko jumped on its head. */
+  dizzy: number;
+  /** Spinning stars shown while dizzy. */
+  stars: THREE.Group;
+  /** A "!" shown when Miko is close. */
+  alert: THREE.Sprite;
 }
 
 export interface World {
@@ -34,6 +41,61 @@ export function seeded(seed: number): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** A box that never moves. All of these are merged into a few big meshes so the game draws faster. */
+function sblock(parent: THREE.Object3D, size: [number, number, number], material: THREE.Material, pos: [number, number, number], cast = false): THREE.Mesh {
+  const m = block(parent, size, material, pos);
+  m.userData.static = true;
+  m.castShadow = cast;
+  m.receiveShadow = cast || pos[1] > -6;
+  return m;
+}
+
+/** Merge all static boxes that share a material and shadow setting into one mesh. */
+function batchStatic(scene: THREE.Scene): void {
+  const groups = new Map<string, { material: THREE.Material; cast: boolean; receive: boolean; geos: THREE.BufferGeometry[] }>();
+  for (const o of [...scene.children]) {
+    if (!(o instanceof THREE.Mesh) || !o.userData.static) continue;
+    o.updateMatrix();
+    const material = o.material as THREE.Material;
+    const key = `${material.uuid}:${o.castShadow}:${o.receiveShadow}`;
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = { material, cast: o.castShadow, receive: o.receiveShadow, geos: [] }));
+    g.geos.push(o.geometry.clone().applyMatrix4(o.matrix));
+    scene.remove(o);
+  }
+  for (const g of groups.values()) {
+    const merged = new THREE.Mesh(mergeGeometries(g.geos), g.material);
+    merged.castShadow = g.cast;
+    merged.receiveShadow = g.receive;
+    scene.add(merged);
+  }
+}
+
+function makeAlert(): THREE.Sprite {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#ffd23f';
+  ctx.font = 'bold 56px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('!', 32, 34);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+  s.scale.set(0.9, 0.9, 1);
+  s.visible = false;
+  return s;
+}
+
+function makeStars(): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    block(g, [0.18, 0.18, 0.18], mat(0xffe066, 2), [Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5], [0.6, 0.6, 0]);
+  }
+  g.visible = false;
+  return g;
 }
 
 interface WindowSet {
@@ -66,8 +128,8 @@ function addDecor(scene: THREE.Scene, roof: Roof, rnd: () => number): void {
   for (const kind of roof.decor ?? []) {
     const x = roof.x - roof.w / 2 + 0.9;
     const z = roof.z - roof.d / 2 + 0.9;
-    if (kind === 'chimney') block(scene, [0.8, 1.2, 0.8], mat(PALETTE.ledge), [roof.x + roof.w / 2 - 0.8, roof.top + 0.6, z]);
-    if (kind === 'antenna') block(scene, [0.08, 2.2, 0.08], mat(0x8890b0), [x, roof.top + 1.1, z]);
+    if (kind === 'chimney') sblock(scene, [0.8, 1.2, 0.8], mat(PALETTE.ledge), [roof.x + roof.w / 2 - 0.8, roof.top + 0.6, z], true);
+    if (kind === 'antenna') sblock(scene, [0.08, 2.2, 0.08], mat(0x8890b0), [x, roof.top + 1.1, z], true);
     if (kind === 'waterTower') {
       const g = new THREE.Group();
       g.position.set(x + 0.4, roof.top, z + 0.4);
@@ -78,7 +140,7 @@ function addDecor(scene: THREE.Scene, roof: Roof, rnd: () => number): void {
     }
     if (kind === 'neonSign') {
       const col = PALETTE.neon[Math.floor(rnd() * PALETTE.neon.length)];
-      block(scene, [2.2, 0.6, 0.12], mat(col, 2), [roof.x, roof.top - 1.2, roof.z + roof.d / 2 + 0.1]);
+      sblock(scene, [2.2, 0.6, 0.12], mat(col, 2), [roof.x, roof.top - 1.2, roof.z + roof.d / 2 + 0.1]);
       const light = new THREE.PointLight(col, 14, 8);
       light.position.set(roof.x, roof.top - 1.2, roof.z + roof.d / 2 + 1.2);
       scene.add(light);
@@ -116,9 +178,9 @@ export function buildWorld(scene: THREE.Scene, mission: Mission): World {
   // walkable rooftops
   mission.roofs.forEach((r, i) => {
     const height = r.top + 30;
-    block(scene, [r.w, height, r.d], mat(PALETTE.buildings[i % PALETTE.buildings.length]), [r.x, r.top - height / 2, r.z]);
-    block(scene, [r.w + 0.2, 0.25, r.d + 0.2], mat(PALETTE.roof), [r.x, r.top - 0.1, r.z]);
-    block(scene, [r.w + 0.2, 0.3, 0.25], mat(PALETTE.ledge), [r.x, r.top + 0.1, r.z + r.d / 2]);
+    sblock(scene, [r.w, height, r.d], mat(PALETTE.buildings[i % PALETTE.buildings.length]), [r.x, r.top - height / 2, r.z]);
+    sblock(scene, [r.w + 0.2, 0.25, r.d + 0.2], mat(PALETTE.roof), [r.x, r.top - 0.1, r.z]).receiveShadow = true;
+    sblock(scene, [r.w + 0.2, 0.3, 0.25], mat(PALETTE.ledge), [r.x, r.top + 0.1, r.z + r.d / 2], true);
     addWindows(windows, rnd, r.x, r.top, r.z, r.w, r.d, 8);
     addDecor(scene, r, rnd);
   });
@@ -131,18 +193,20 @@ export function buildWorld(scene: THREE.Scene, mission: Mission): World {
     const top = -3 + rnd() * 14;
     const x = side * (9 + rnd() * 25);
     const z = 10 - i * 1.3 - rnd() * 4;
-    block(scene, [w, top + 40, d], mat(PALETTE.buildings[i % PALETTE.buildings.length]), [x, top - (top + 40) / 2, z]);
+    sblock(scene, [w, top + 40, d], mat(PALETTE.buildings[i % PALETTE.buildings.length]), [x, top - (top + 40) / 2, z]).receiveShadow = false;
     addWindows(windows, rnd, x, top, z, w, d, 10);
-    if (i % 9 === 4) block(scene, [w * 0.7, 0.6, 0.12], mat(PALETTE.neon[i % 3], 2), [x, top - 1.5, z + d / 2 + 0.08]);
+    if (i % 9 === 4) sblock(scene, [w * 0.7, 0.6, 0.12], mat(PALETTE.neon[i % 3], 2), [x, top - 1.5, z + d / 2 + 0.08]).receiveShadow = false;
   }
   for (let i = 0; i < 40; i++) {
     const w = 3 + rnd() * 4;
     const top = 4 + rnd() * 22;
     const x = -60 + i * 3.2;
     const z = -75 - rnd() * 20;
-    block(scene, [w, top + 40, 4], mat(PALETTE.buildings[i % PALETTE.buildings.length]), [x, top - (top + 40) / 2, z]);
+    sblock(scene, [w, top + 40, 4], mat(PALETTE.buildings[i % PALETTE.buildings.length]), [x, top - (top + 40) / 2, z]).receiveShadow = false;
     addWindows(windows, rnd, x, top, z, w, 4, 14);
   }
+
+  batchStatic(scene);
 
   const paneGeo = new THREE.PlaneGeometry(0.42, 0.6);
   for (const [list, material] of [
@@ -170,7 +234,9 @@ export function buildWorld(scene: THREE.Scene, mission: Mission): World {
     const mesh = makeRat();
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
-    scene.add(mesh, ring);
+    const stars = makeStars();
+    const alert = makeAlert();
+    scene.add(mesh, ring, stars, alert);
     return {
       mesh,
       ring,
@@ -179,6 +245,9 @@ export function buildWorld(scene: THREE.Scene, mission: Mission): World {
       speed: g.speed,
       t: 0,
       dir: 1,
+      dizzy: 0,
+      stars,
+      alert,
     };
   });
 

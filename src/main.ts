@@ -1,4 +1,4 @@
-// Starts the game: menu, mission loop, camera and on-screen display.
+// Starts the game: menu, how-to-play, mission loop, camera and on-screen display.
 import * as THREE from 'three';
 import './style.css';
 import { MISSIONS } from './data/levels';
@@ -6,8 +6,19 @@ import { createRenderer } from './engine/renderer';
 import { Input } from './engine/input';
 import { animateCat, makeCat } from './game/characters';
 import { DIFFICULTY, DIFFICULTY_ORDER, type Difficulty } from './game/difficulty';
-import { collectCoin, dawnProgress, loseHeart, patrol, reachCheckpoint, startMission, tick, win, type MissionState } from './game/mission-state';
-import { hasFallen, makeBody, step, type Body } from './game/physics';
+import {
+  collectCoin,
+  dawnProgress,
+  lookoutContact,
+  loseHeart,
+  patrol,
+  reachCheckpoint,
+  startMission,
+  tick,
+  win,
+  type MissionState,
+} from './game/mission-state';
+import { groundUnder, hasFallen, makeBody, PHYS, step, type Body } from './game/physics';
 import { saveResult } from './game/progress';
 import { PALETTE } from './game/style';
 import { buildWorld } from './game/world';
@@ -16,22 +27,51 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 const mission = MISSIONS[0];
 const scene = new THREE.Scene();
-const { camera, render } = createRenderer($<HTMLCanvasElement>('game'), scene);
+const { camera, render, adapt } = createRenderer($<HTMLCanvasElement>('game'), scene);
 const world = buildWorld(scene, mission);
 const miko = makeCat();
 scene.add(miko.root);
 const input = new Input($('stick'), $('knob'), $('btn-jump'));
 
+// A soft light that follows Miko so the player can always see the cat.
+const heroLight = new THREE.PointLight(0xbfd8ff, 9, 7);
+scene.add(heroLight);
+
+// A dark spot on the roof right under Miko, so you can see where you will land.
+const landSpot = new THREE.Mesh(
+  new THREE.CircleGeometry(0.45, 20),
+  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false }),
+);
+landSpot.rotation.x = -Math.PI / 2;
+scene.add(landSpot);
+
+// A glowing arrow above Miko that points to the kitten.
+const arrow = new THREE.Group();
+// It lies flat on the roof a little ahead of Miko, like a painted arrow.
+const arrowMat = new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.7, depthWrite: false });
+const head = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.6, 3), arrowMat);
+head.rotation.x = Math.PI / 2;
+head.scale.set(1, 1, 0.15);
+head.position.z = 0.3;
+const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.5), arrowMat);
+tail.position.z = -0.2;
+arrow.add(head, tail);
+scene.add(arrow);
+
 let state: MissionState | null = null;
 let body: Body = makeBody(mission.start);
 let safeUntil = 0;
 let time = 0;
+let accumulator = 0;
+let shownHowTo = false;
+const tipsShown = new Set<number>();
 const NIGHT = new THREE.Color(PALETTE.sky);
 const DAWN = new THREE.Color(PALETTE.dawn);
 
 // ---------- screens
-function show(id: 'menu' | 'hud' | 'end') {
-  for (const s of ['menu', 'hud', 'end']) $(s).hidden = s !== id;
+type ScreenId = 'menu' | 'howto' | 'hud' | 'end';
+function show(id: ScreenId) {
+  for (const s of ['menu', 'howto', 'hud', 'end'] as const) $(s).hidden = s !== id;
 }
 
 function buildMenu() {
@@ -43,14 +83,26 @@ function buildMenu() {
     const b = document.createElement('button');
     b.className = 'btn';
     b.textContent = DIFFICULTY[d].label;
-    b.onclick = () => begin(d);
+    b.onclick = () => (shownHowTo ? begin(d) : howTo(d));
     row.append(b);
   }
   show('menu');
 }
 
+function howTo(d: Difficulty) {
+  $('howto-goal').textContent = mission.objective;
+  $('keys-desktop').hidden = input.touch;
+  $('keys-touch').hidden = !input.touch;
+  $('go').onclick = () => {
+    shownHowTo = true;
+    begin(d);
+  };
+  show('howto');
+  $('go').focus();
+}
+
 let toastTimer = 0;
-function toast(text: string, seconds = 2.5) {
+function toast(text: string, seconds = 3) {
   const t = $('toast');
   t.textContent = text;
   t.hidden = false;
@@ -63,13 +115,17 @@ function updateHud(s: MissionState) {
   const left = Math.ceil(s.timeLeft);
   $('sun-bar').style.width = `${dawnProgress(s) * 100}%`;
   $('sun-label').textContent = `🌅 Sunrise in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  const dist = Math.round(Math.hypot(body.x - mission.goal[0], body.z - mission.goal[2]));
+  $('objective').textContent = `🎯 ${mission.objective}  (${dist} m)`;
 }
 
 function begin(d: Difficulty) {
   state = startMission(mission, d);
   world.coins.forEach((c) => (c.visible = true));
-  world.guards.forEach((g) => ((g.t = 0), (g.dir = 1)));
+  world.guards.forEach((g) => ((g.t = 0), (g.dir = 1), (g.dizzy = 0)));
+  tipsShown.clear();
   respawn();
+  $('keys-hint').hidden = input.touch;
   show('hud');
   if (DIFFICULTY[d].hints) toast(`🦉 Grandma Owl: ${mission.hint}`, 6);
 }
@@ -81,18 +137,17 @@ function respawn() {
 }
 
 function finish(s: MissionState) {
-  const end = $('end');
-  const titles = { won: '🐾 Mission complete!', sunrise: '🌅 The sun came up!', 'out-of-hearts': '🙀 Spotted too many times!', playing: '' };
+  const titles = { won: '🐾 Mission complete!', sunrise: '🌅 The sun came up!', 'out-of-hearts': '🙀 Caught too many times!', playing: '' };
   $('end-title').textContent = titles[s.status];
   $('end-text').textContent =
     s.status === 'won'
       ? `${mission.outro} You found ${s.coins} of ${s.totalCoins} coins.`
       : s.status === 'sunrise'
         ? 'Miko had to rush home before Sam woke up. Try a little faster!'
-        : 'The Rat Gang lookouts saw Miko. Wait for them to walk away, then sneak past.';
+        : 'Watch out for the Rat Gang lookouts. Jump on their heads to make them dizzy, or wait until they walk away.';
   if (s.status === 'won') saveResult(mission.id, s.difficulty, s.coins);
   show('end');
-  end.querySelector('button')?.focus();
+  $('again').focus();
 }
 
 $('again').onclick = () => state && begin(state.difficulty);
@@ -101,61 +156,83 @@ $('to-menu').onclick = () => {
   buildMenu();
 };
 
+// ---------- one physics step
+function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean }, dt: number) {
+  step(body, inp, dt, world.boxes);
+  if (hasFallen(body)) {
+    loseHeart(s);
+    if (s.status === 'playing') toast('Whoops! Miko fell. Back to the last checkpoint. Watch your shadow when you jump!');
+    respawn();
+    return;
+  }
+
+  const speedMul = DIFFICULTY[s.difficulty].guardSpeed;
+  for (const g of world.guards) {
+    if (g.dizzy > 0) {
+      g.dizzy = Math.max(0, g.dizzy - dt);
+      continue;
+    }
+    const next = patrol(g.t, g.dir, g.speed * speedMul, g.from.distanceTo(g.to), dt);
+    g.t = next.t;
+    g.dir = next.dir;
+    g.mesh.position.lerpVectors(g.from, g.to, g.t);
+    const pos = g.mesh.position;
+    const contact = lookoutContact(body.x - pos.x, body.y - pos.y, body.z - pos.z, body.vy);
+    if (contact === 'stomp') {
+      g.dizzy = 4;
+      body.vy = PHYS.jumpSpeed * 0.8;
+      toast('💫 Bonk! The lookout is dizzy. Sneak past quickly!', 2.5);
+    } else if (contact === 'caught' && time > safeUntil) {
+      loseHeart(s);
+      if (s.status === 'playing') toast('👀 The lookout caught you! Back to the checkpoint. Try jumping on its head!');
+      respawn();
+      return;
+    }
+  }
+}
+
 // ---------- game loop
 const tmp = new THREE.Vector3();
-const camTarget = new THREE.Vector3();
+const camTarget = new THREE.Vector3(body.x, body.y + 1, body.z);
 let last = performance.now();
 
 function frame(now: number) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   time += dt;
+  adapt(dt);
 
   if (state && state.status === 'playing') {
     const inp = input.read();
-    step(body, inp, dt, world.boxes);
-    if (hasFallen(body)) {
-      loseHeart(state);
-      if (state.status === 'playing') toast('Whoops! Miko fell. Back to the last checkpoint.');
-      respawn();
+    accumulator += dt;
+    let first = true;
+    while (accumulator >= PHYS.fixedStep) {
+      simulate(state, { x: inp.x, z: inp.z, jump: inp.jump && first }, PHYS.fixedStep);
+      first = false;
+      accumulator -= PHYS.fixedStep;
+      if (state.status !== 'playing') break;
     }
 
-    // lookouts
-    const speedMul = DIFFICULTY[state.difficulty].guardSpeed;
-    for (const g of world.guards) {
-      const next = patrol(g.t, g.dir, g.speed * speedMul, g.from.distanceTo(g.to), dt);
-      g.t = next.t;
-      g.dir = next.dir;
-      g.mesh.position.lerpVectors(g.from, g.to, g.t);
-      tmp.subVectors(g.to, g.from).multiplyScalar(g.dir);
-      g.mesh.rotation.y = Math.atan2(tmp.x, tmp.z);
-      g.ring.position.set(g.mesh.position.x, g.mesh.position.y + 0.03, g.mesh.position.z);
-      const dx = body.x - g.mesh.position.x;
-      const dz = body.z - g.mesh.position.z;
-      if (time > safeUntil && Math.hypot(dx, dz) < 1.0 && Math.abs(body.y - g.mesh.position.y) < 1.2) {
-        loseHeart(state);
-        if (state.status === 'playing') toast('👀 A lookout spotted you! Back to the checkpoint.');
-        respawn();
-      }
-    }
-
-    // coins
     for (const c of world.coins) {
-      if (c.visible && Math.hypot(body.x - c.position.x, body.y + 0.6 - c.position.y, body.z - c.position.z) < 0.9) {
+      if (c.visible && Math.hypot(body.x - c.position.x, body.y + 0.6 - c.position.y, body.z - c.position.z) < 1.0) {
         c.visible = false;
         collectCoin(state);
       }
     }
-
-    // checkpoints and goal
     mission.checkpoints.forEach(([x, y, z], i) => {
-      if (i > state!.checkpoint && Math.hypot(body.x - x, body.z - z) < 1.6 && Math.abs(body.y - y) < 0.5) {
-        reachCheckpoint(state!, i);
-        toast('🚩 Checkpoint!');
+      if (state && i > state.checkpoint && Math.hypot(body.x - x, body.z - z) < 1.8 && Math.abs(body.y - y) < 0.5) {
+        reachCheckpoint(state, i);
+        toast('🚩 Checkpoint! If you get caught, you come back here.');
+      }
+    });
+    mission.tips.forEach((tip, i) => {
+      if (!tipsShown.has(i) && Math.hypot(body.x - tip.at[0], body.z - tip.at[1]) < tip.radius) {
+        tipsShown.add(i);
+        toast(tip.text, 4.5);
       }
     });
     const [gx, gy, gz] = mission.goal;
-    if (Math.hypot(body.x - gx, body.z - gz) < 1.2 && Math.abs(body.y - gy) < 0.6) win(state);
+    if (Math.hypot(body.x - gx, body.z - gz) < 1.3 && Math.abs(body.y - gy) < 0.6) win(state);
 
     tick(state, dt);
     updateHud(state);
@@ -169,29 +246,60 @@ function frame(now: number) {
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       miko.root.rotation.y += diff * Math.min(1, dt * 14);
     }
-    miko.root.position.set(body.x, body.y, body.z);
     miko.root.visible = time > safeUntil || Math.floor(time * 10) % 2 === 0;
-    animateCat(miko, time, Math.min(1, moving / 6), !body.onGround);
-
-    // the sky slowly turns orange as sunrise comes closer
+    animateCat(miko, time, Math.min(1, moving / PHYS.speed), !body.onGround);
     world.sky.copy(NIGHT).lerp(DAWN, Math.pow(dawnProgress(state), 3) * 0.8);
   } else {
-    miko.root.position.set(body.x, body.y, body.z);
     miko.root.rotation.y = Math.sin(time * 0.5) * 0.6;
     animateCat(miko, time, 0, false);
   }
+  miko.root.position.set(body.x, body.y, body.z);
+  heroLight.position.set(body.x, body.y + 2.5, body.z + 1.5);
 
-  // world animation
+  // landing spot
+  const ground = groundUnder(body.x, body.z, body.y, world.boxes);
+  landSpot.visible = ground !== null;
+  if (ground !== null) {
+    landSpot.position.set(body.x, ground + 0.02, body.z);
+    landSpot.scale.setScalar(Math.max(0.5, 1 - (body.y - ground) * 0.12));
+  }
+
+  // arrow to the kitten
+  const [gx, , gz] = mission.goal;
+  const far = Math.hypot(gx - body.x, gz - body.z);
+  arrow.visible = !!state && far > 5 && ground !== null;
+  const ax = (gx - body.x) / far;
+  const az = (gz - body.z) / far;
+  const pulse = 1.6 + Math.sin(time * 4) * 0.15;
+  arrow.position.set(body.x + ax * pulse, (ground ?? body.y) + 0.06, body.z + az * pulse);
+  arrow.rotation.y = Math.atan2(ax, az);
+
+  // lookout animation: dizzy stars and "!" when Miko is close
+  for (const g of world.guards) {
+    const p = g.mesh.position;
+    g.ring.position.set(p.x, p.y + 0.03, p.z);
+    g.ring.visible = g.dizzy === 0;
+    g.stars.visible = g.dizzy > 0;
+    g.stars.position.set(p.x, p.y + 1.8, p.z);
+    g.stars.rotation.y = time * 5;
+    if (g.dizzy > 0) g.mesh.rotation.y += dt * 6;
+    else {
+      tmp.subVectors(g.to, g.from).multiplyScalar(g.dir);
+      g.mesh.rotation.y = Math.atan2(tmp.x, tmp.z);
+    }
+    g.alert.visible = !!state && g.dizzy === 0 && Math.hypot(body.x - p.x, body.z - p.z) < 3.5;
+    g.alert.position.set(p.x, p.y + 2.1 + Math.abs(Math.sin(time * 6)) * 0.15, p.z);
+  }
+
   for (const c of world.coins) c.rotation.y += dt * 3;
   world.kitten.root.position.y = mission.goal[1] + Math.abs(Math.sin(time * 4)) * 0.15;
   animateCat(world.kitten, time, 0, false);
-
   if (toastTimer > 0 && (toastTimer -= dt) <= 0) $('toast').hidden = true;
 
-  // camera follows from behind and above
-  camTarget.set(body.x, body.y + 1, body.z);
-  tmp.set(body.x, body.y + 5.5, body.z + 8.5);
-  camera.position.lerp(tmp, Math.min(1, dt * 4));
+  // camera follows smoothly from behind and above
+  const k = 1 - Math.exp(-dt * 5);
+  camTarget.lerp(tmp.set(body.x, body.y + 1, body.z - 1.5), k);
+  camera.position.lerp(tmp.set(body.x, body.y + 5, body.z + 8), k);
   camera.lookAt(camTarget);
   world.sun.position.set(body.x + 6, body.y + 14, body.z + 8);
   world.sun.target.position.set(body.x, body.y, body.z);
@@ -200,7 +308,14 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 
-camera.position.set(body.x, body.y + 5.5, body.z + 8.5);
+camera.position.set(body.x, body.y + 5, body.z + 8);
 buildMenu();
 requestAnimationFrame(frame);
-(window as unknown as { __game: unknown }).__game = { get state() { return state; }, get body() { return body; } };
+(window as unknown as { __game: unknown }).__game = {
+  get state() {
+    return state;
+  },
+  get body() {
+    return body;
+  },
+};

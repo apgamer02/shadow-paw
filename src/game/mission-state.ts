@@ -77,3 +77,20 @@ export function patrol(t: number, dir: 1 | -1, speed: number, length: number, dt
   }
   return { t: Math.min(1, Math.max(0, nt)), dir: nd };
 }
+
+export type Contact = 'stomp' | 'caught' | null;
+
+/**
+ * What happens when Miko is near a Rat Gang lookout.
+ * Landing on its head makes it dizzy ("stomp"). Bumping into it sends Miko back ("caught").
+ * @param dx Miko minus lookout, left-right
+ * @param dy Miko's feet minus the lookout's feet
+ * @param dz Miko minus lookout, front-back
+ * @param vy Miko's up-down speed (negative = falling)
+ */
+export function lookoutContact(dx: number, dy: number, dz: number, vy: number): Contact {
+  const flat = Math.hypot(dx, dz);
+  if (vy < 0 && dy > 0.4 && dy < 1.7 && flat < 1.0) return 'stomp';
+  if (flat < 1.0 && Math.abs(dy) < 0.4) return 'caught';
+  return null;
+}

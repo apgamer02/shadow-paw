@@ -20,7 +20,30 @@
         <p id="mission-intro"></p>
         <p class="label">Choose how hard:</p>
         <div id="difficulty" class="row"></div>
-        <p class="keys">Move: arrow keys or WASD · Jump: Space · On a phone: drag the left side to move, tap JUMP</p>
+        
+      </div>
+    </section>
+
+    <section id="howto" class="screen" hidden>
+      <div class="panel">
+        <h2>How to play</h2>
+        <p class="you">You are <b>Miko</b>, the ninja cat with the red headband. 🐱</p>
+        <ol class="steps">
+          <li><span>🎯</span><div><b id="howto-goal"></b></div></li>
+          <li><span>🦘</span><div>Jump from roof to roof. Press jump just before the edge. The dark spot under Miko shows where you will land.</div></li>
+          <li><span>🐀</span><div>Rat Gang lookouts catch you if you bump into them or step in their red circle. <b>Jump on their heads</b> to make them dizzy!</div></li>
+          <li><span>🪙</span><div>Grab the glowing coins.</div></li>
+          <li><span>🌅</span><div>Be quick! Finish before the sunrise bar fills up.</div></li>
+        </ol>
+        <div id="keys-desktop" class="keys-box">
+          <div><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
+          <div><kbd class="wide">SPACE</kbd> Jump</div>
+        </div>
+        <div id="keys-touch" class="keys-box" hidden>
+          <div>👈 Put your thumb on the <b>left side</b> and slide to move</div>
+          <div>👉 Tap the pink <b>JUMP</b> button to jump</div>
+        </div>
+        <button id="go" class="btn">Let's go!</button>
       </div>
     </section>
 
@@ -29,12 +52,14 @@
         <span id="hearts"></span>
         <span id="coins"></span>
       </div>
+      <p id="objective"></p>
+      <div id="keys-hint" class="keys-hint"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> Move &nbsp; <kbd class="wide">SPACE</kbd> Jump</div>
       <div class="sun">
         <div id="sun-bar"></div>
         <span id="sun-label"></span>
       </div>
       <p id="toast" hidden></p>
-      <div id="stick"><div id="knob"></div></div>
+      <div id="stick"><div id="knob"></div><span>MOVE</span></div>
       <button id="btn-jump" aria-label="Jump">JUMP</button>
     </section>
 
