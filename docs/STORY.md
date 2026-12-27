@@ -83,6 +83,17 @@ The player can switch mode at any time from the pause menu.
 6. **Cat-alog:** photos of animals and secret places.
 7. **Home base:** Sam's attic fills with trophies, map pieces and kittens' drawings.
 
+## Boss fights are cat vs dog, not head-stomping (owner decision 2026-12-27)
+The owner does not want Mario-style "jump on the head" boss fights. Bosses are fought like a real cat fight:
+- **Moods you can see:** calm (prowling), ANGRY (red glowing eyes, steam from the nose, shaking, growl), CHARGING,
+  DAZED (stars), TIRED (panting, tongue out), SEARCHING ("?" when he loses you), and FURIOUS below half health.
+- **Hide:** a crate between you and the boss blocks his view. He loses you and his anger cools down.
+- **Fight back:** paw claws (F; three in a row is a big hit) and the pounce-dash (SHIFT+F).
+  Pouncing right when he is angry is a COUNTER: it cancels his charge and dazes him.
+- **Use the arena:** a charge that hits a crate leaves him DAZED (double damage). A charge that misses leaves him TIRED.
+- **Clear feedback:** health bar with numbers, an anger meter, damage numbers, flashes, knockback and screen shake.
+- Nobody gets hurt for real: a beaten boss gives up and becomes a friend.
+
 ## Rat Gang lookouts (owner decision 2026-12-27)
 The player can either escape them or get rid of them:
 - **Escape:** sneak past while a lookout walks away.

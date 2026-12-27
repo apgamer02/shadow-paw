@@ -12,6 +12,7 @@ Work top to bottom. Each line is about one pull request. Items marked (major) ne
 ## Next: finish Chapter 1 (The Rooftops)
 - [x] Mission 2 "Brutus the Guard Dog": steam vents, laser tripwire, lookout, the Brutus boss fight with crates, the Clan Scroll that teaches Double Jump, then high roofs, a swinging sign and a wide gap that need it.
 - [x] Mission select on the menu and a "Next mission" button.
+- [x] Brutus fight redone as cat vs dog: visible moods, hiding behind crates, claw combos, pounce counter, crate crashes, health and anger bars, damage numbers.
 - [ ] **Next up:** Mission 3 with Boss 2, Squeaks the Rat Scout on the water tower (needs Double Jump). Wins Wall Run. (major: new boss)
 - [ ] Hide in shadows: dark zones where lookouts cannot see Miko (sneaking).
 - [ ] Lookouts with a short vision cone instead of only a danger ring.

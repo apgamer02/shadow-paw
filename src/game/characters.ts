@@ -324,18 +324,31 @@ export function makeCoin(): THREE.Object3D {
 
 export interface DogModel {
   root: THREE.Group;
+  /** Tilts forward when angry or charging. */
+  body: THREE.Group;
   head: THREE.Group;
   legs: THREE.Object3D[];
   tail: THREE.Object3D;
   brows: THREE.Object3D[];
+  ears: THREE.Object3D[];
+  /** His own fur material, tinted red when he is angry. */
+  coat: THREE.MeshPhysicalMaterial;
+  /** Eye color: dark when calm, glowing red when angry. */
+  iris: THREE.MeshStandardMaterial;
+  tongue: THREE.Object3D;
+  /** Where steam puffs out when he is angry (in the head's space). */
+  nose: THREE.Vector3;
 }
 
 /** Brutus the Guard Dog: a big grumpy bulldog with a spiked collar. */
 export function makeDog(): DogModel {
   const root = new THREE.Group();
-  const coat = fur(0x9a6a44, 0xffd0a0);
+  const bodyG = new THREE.Group();
+  root.add(bodyG);
+  const coat = new THREE.MeshPhysicalMaterial({ color: 0x9a6a44, roughness: 0.85, sheen: 1, sheenColor: 0xffd0a0, sheenRoughness: 0.45, emissive: 0xff2010, emissiveIntensity: 0 });
   const light = fur(0xe8d2b4, 0xffffff);
   const dark = plain(0x1a1210, 0, 0.4);
+  const iris = new THREE.MeshStandardMaterial({ color: 0x2a1a10, roughness: 0.2, emissive: 0xff1010, emissiveIntensity: 0 });
   const legs: THREE.Object3D[] = [];
   for (const [x, z] of [[-0.42, 0.42], [0.42, 0.42], [-0.42, -0.45], [0.42, -0.45]]) {
     const leg = new THREE.Group();
@@ -345,11 +358,11 @@ export function makeDog(): DogModel {
     root.add(leg);
     legs.push(leg);
   }
-  ball(root, coat, [0, 0.9, -0.05], [0.72, 0.6, 0.85]);
-  ball(root, light, [0, 0.8, 0.5], [0.5, 0.46, 0.35]);
+  ball(bodyG, coat, [0, 0.9, -0.05], [0.72, 0.6, 0.85]);
+  ball(bodyG, light, [0, 0.8, 0.5], [0.5, 0.46, 0.35]);
   const head = new THREE.Group();
   head.position.set(0, 1.25, 0.72);
-  root.add(head);
+  bodyG.add(head);
   ball(head, coat, [0, 0, 0], [0.52, 0.45, 0.45]);
   ball(head, light, [-0.2, -0.17, 0.3], [0.24, 0.2, 0.2]);
   ball(head, light, [0.2, -0.17, 0.3], [0.24, 0.2, 0.2]);
@@ -360,17 +373,22 @@ export function makeDog(): DogModel {
     tooth.position.set(side * 0.14, -0.2, 0.42);
     head.add(tooth);
     ball(head, plain(0xffffff, 0, 0.3), [side * 0.2, 0.13, 0.37], [0.085, 0.07, 0.05]);
-    ball(head, plain(0x2a1a10, 0, 0.2), [side * 0.2, 0.12, 0.415], [0.04, 0.045, 0.02], [0, 0, 0], true);
+    ball(head, iris, [side * 0.2, 0.12, 0.415], [0.04, 0.045, 0.02], [0, 0, 0], true);
     const brow = capsule(head, dark, 0.03, 0.14, [side * 0.2, 0.24, 0.4], [0, 0, Math.PI / 2 + side * 0.45]);
     brow.userData.side = side;
     const ear = ball(head, fur(0x6a4630), [side * 0.46, 0.12, -0.02], [0.13, 0.26, 0.08], [0, 0, side * 0.5]);
     ear.castShadow = true;
+    ear.userData.side = side;
+    ear.userData.ear = true;
   }
-  const brows = head.children.filter((c) => c.userData.side !== undefined);
+  const brows = head.children.filter((c) => c.userData.side !== undefined && !c.userData.ear);
+  const ears = head.children.filter((c) => c.userData.ear);
+  const tongue = ball(head, plain(0xff6f8a, 0, 0.4), [0.06, -0.38, 0.36], [0.08, 0.13, 0.04], [0.3, 0, 0]);
+  tongue.visible = false;
   const collar = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.07, 10, 30), plain(0xc0283a, 0, 0.5));
   collar.position.set(0, 1.05, 0.45);
   collar.rotation.x = Math.PI / 2 + 0.5;
-  root.add(collar);
+  bodyG.add(collar);
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2;
     const spike = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 8), plain(0xdfe6ee, 0.2, 0.2, 0.9));
@@ -383,14 +401,14 @@ export function makeDog(): DogModel {
     holder.rotation.copy(collar.rotation);
     holder.rotateX(-Math.PI / 2);
     holder.add(spike);
-    root.add(holder);
+    bodyG.add(holder);
   }
   const tail = new THREE.Group();
   tail.position.set(0, 1.15, -0.85);
   capsule(tail, coat, 0.08, 0.16, [0, 0.1, 0], [0.5, 0, 0]);
-  root.add(tail);
+  bodyG.add(tail);
   root.scale.setScalar(1.15);
-  return { root, head, legs, tail, brows };
+  return { root, body: bodyG, head, legs, tail, brows, ears, coat, iris, tongue, nose: new THREE.Vector3(0, -0.02, 0.5) };
 }
 
 /** The stolen Shadow Paw scroll: a glowing rolled-up paper with a red ribbon. */

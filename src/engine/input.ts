@@ -4,6 +4,8 @@ import type { MoveInput } from '../game/physics';
 export interface PlayerInput extends MoveInput {
   /** True only on the frame the swipe button was pressed. */
   attack: boolean;
+  /** True if that press was a pounce (SHIFT or RUN held at the moment of pressing). */
+  pounce: boolean;
   /** How much to turn the camera this frame, in radians (from dragging). */
   look: number;
   /** -1, 0 or 1 while Q or E is held, to turn the camera. */
@@ -15,6 +17,7 @@ export class Input {
   private keys = new Set<string>();
   private jumpQueued = false;
   private attackQueued = false;
+  private pounceQueued = false;
   private sprintTouch = false;
   private lookAcc = 0;
   private drag = { id: -1 as number | 'mouse', x: 0 };
@@ -25,7 +28,10 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') e.preventDefault();
       if ((e.code === 'Space' || e.code === 'KeyJ') && !e.repeat) this.jumpQueued = true;
-      if ((e.code === 'KeyF' || e.code === 'KeyK') && !e.repeat) this.attackQueued = true;
+      if ((e.code === 'KeyF' || e.code === 'KeyK') && !e.repeat) {
+        this.attackQueued = true;
+        this.pounceQueued = e.shiftKey || this.sprintTouch;
+      }
       this.keys.add(e.code);
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -51,6 +57,7 @@ export class Input {
     const swipe = (e: Event) => {
       e.preventDefault();
       this.attackQueued = true;
+      this.pounceQueued = this.sprintTouch || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     };
     swipeBtn.addEventListener('touchstart', swipe, { passive: false });
     swipeBtn.addEventListener('mousedown', swipe);
@@ -129,12 +136,14 @@ export class Input {
     }
     const jump = this.jumpQueued;
     const attack = this.attackQueued;
+    const pounce = this.pounceQueued;
     const look = this.lookAcc;
     this.jumpQueued = false;
     this.attackQueued = false;
+    this.pounceQueued = false;
     this.lookAcc = 0;
     const turn = (k('KeyE') ? 1 : 0) - (k('KeyQ') ? 1 : 0);
     const sprint = k('ShiftLeft', 'ShiftRight') || this.sprintTouch;
-    return { x, z, jump, attack, look, turn, sprint };
+    return { x, z, jump, attack, pounce, look, turn, sprint };
   }
 }

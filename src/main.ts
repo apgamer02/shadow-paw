@@ -9,7 +9,7 @@ import { Effects } from './game/fx';
 import { CRUMBLE_SHAKE, Obstacles } from './game/obstacles';
 import { ObstacleView } from './game/obstacle-view';
 import { animateCat, makeCat, makeDog, makeScroll } from './game/characters';
-import { createBoss, onBossHead, stompBoss, updateBoss, type BossState, type Power } from './game/boss';
+import { BOSS, createBoss, hitBoss, updateBoss, type BossState, type Power } from './game/boss';
 import { DIFFICULTY, DIFFICULTY_ORDER, type Difficulty } from './game/difficulty';
 import {
   collectCoin,
@@ -59,6 +59,15 @@ const maxJumps = () => (powers.has('doubleJump') ? 2 : 1);
 let boss: BossState | null = null;
 const dog = mission.boss ? makeDog() : null;
 if (dog) scene.add(dog.root);
+const dazeStars = new THREE.Group();
+for (let i = 0; i < 4; i++) {
+  const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
+  const a = (i / 4) * Math.PI * 2;
+  st.position.set(Math.cos(a) * 0.7, 0, Math.sin(a) * 0.7);
+  dazeStars.add(st);
+}
+dazeStars.visible = false;
+scene.add(dazeStars);
 const scroll = makeScroll();
 scroll.visible = false;
 scene.add(scroll);
@@ -69,6 +78,43 @@ const scrollBeam = new THREE.Mesh(
 scrollBeam.visible = false;
 scene.add(scrollBeam);
 let bossSeen = false;
+// Miko's attacks
+let facing = 0;
+let combo = 0;
+let comboUntil = 0;
+let dashUntil = 0;
+let dashReadyAt = 0;
+let dashHit = false;
+let dashDir = { x: 0, z: -1 };
+let shake = 0;
+let hitStop = 0;
+let bossHintCooldown = 0;
+
+// floating damage numbers and words over the 3D scene
+const pops: { el: HTMLElement; pos: THREE.Vector3; t: number }[] = [];
+function pop(text: string, x: number, y: number, z: number, color = '#ffe066', big = false) {
+  const el = document.createElement('div');
+  el.className = 'pop' + (big ? ' big' : '');
+  el.textContent = text;
+  el.style.color = color;
+  document.body.append(el);
+  pops.push({ el, pos: new THREE.Vector3(x, y, z), t: 0 });
+}
+const projected = new THREE.Vector3();
+function updatePops(dt: number) {
+  for (let i = pops.length - 1; i >= 0; i--) {
+    const q = pops[i];
+    q.t += dt;
+    q.pos.y += dt * 1.2;
+    projected.copy(q.pos).project(camera);
+    q.el.style.transform = `translate(${((projected.x + 1) / 2) * innerWidth}px, ${((1 - projected.y) / 2) * innerHeight}px) translate(-50%, -50%) scale(${1 + Math.min(0.3, q.t * 2)})`;
+    q.el.style.opacity = String(Math.max(0, 1 - q.t / 0.9));
+    if (q.t > 0.9) {
+      q.el.remove();
+      pops.splice(i, 1);
+    }
+  }
+}
 /** Camera angle around Miko. 0 = behind, looking forward. */
 let yaw = 0;
 let squash = 0;
@@ -196,7 +242,7 @@ function begin(d: Difficulty) {
   obs.reset();
   powers.clear();
   for (const pw of mission.startPowers ?? []) powers.add(pw);
-  boss = mission.boss ? createBoss(mission.boss, Math.max(1, mission.boss.hits + DIFFICULTY[d].bossHits)) : null;
+  boss = mission.boss ? createBoss(mission.boss, Math.round(mission.boss.health * DIFFICULTY[d].bossHealth)) : null;
   bossSeen = false;
   scroll.visible = scrollBeam.visible = false;
   $('boss').hidden = true;
@@ -218,7 +264,7 @@ function begin(d: Difficulty) {
 
 function respawn() {
   if (!state) return;
-  if (boss && boss.phase !== 'defeated') Object.assign(boss, { x: boss.data.start[0], z: boss.data.start[1], phase: 'idle', timer: 1.4 });
+  if (boss && boss.phase !== 'defeated') Object.assign(boss, { x: boss.data.start[0], z: boss.data.start[1], phase: 'prowl', timer: 0, rage: 0, chain: 0 });
   body = makeBody(mission.checkpoints[state.checkpoint] ?? mission.start);
   safeUntil = time + 1.5;
 }
@@ -263,6 +309,35 @@ function hit(s: MissionState, g: (typeof world.guards)[number]) {
 }
 
 // ---------- the boss fight. Returns true if Miko got hurt (and was sent back).
+function bossHint(text: string) {
+  if (bossHintCooldown > 0) return;
+  bossHintCooldown = 2.5;
+  toast(text, 2.6);
+}
+
+function damageBoss(_s: MissionState, amount: number, pounce: boolean) {
+  if (!boss) return;
+  const r = hitBoss(boss, amount, body.x, body.z, pounce);
+  if (!r.dealt) return;
+  hitStop = r.countered ? 0.12 : 0.06;
+  shake = r.countered ? 0.5 : 0.25;
+  audio.play(r.countered ? 'shoo' : 'bonk');
+  fx.sparkle(boss.x, boss.y + 1.3, boss.z, r.countered ? 0x9fe8ff : 0xffe066);
+  pop(r.countered ? `COUNTER! -${r.dealt}` : `-${r.dealt}`, boss.x, boss.y + 2.2, boss.z, r.countered ? '#9fe8ff' : r.dealt > 1 ? '#ff9a3c' : '#ffe066', r.countered || r.dealt > 1);
+  if (r.countered) toast('⚡ COUNTER! You pounced right as he was about to charge. He is dazed. Claw him!', 2.6);
+  if (r.furious) toast('😡 Brutus is FURIOUS! He is faster now and charges twice. Keep hiding behind crates!', 3.5);
+  if (r.defeated) {
+    fx.puff(boss.x, boss.y, boss.z);
+    shake = 0.6;
+    const a = boss.data.arena;
+    toast('🏆 You beat Brutus! He gives up and drops the stolen Shadow Paw scroll. Grab it!', 4);
+    scroll.position.set(a.x, a.top + 1.2, a.z);
+    scroll.visible = scrollBeam.visible = true;
+    scrollBeam.position.set(a.x, a.top + 6, a.z);
+    $('boss').hidden = true;
+  }
+}
+
 function simulateBoss(s: MissionState, dt: number): boolean {
   if (!boss) return false;
   const rules = DIFFICULTY[s.difficulty];
@@ -272,35 +347,51 @@ function simulateBoss(s: MissionState, dt: number): boolean {
     bossSeen = true;
     $('boss').hidden = false;
   }
+  bossHintCooldown = Math.max(0, bossHintCooldown - dt);
   const crates = mission.crates ?? [];
-  if (onBossHead(boss, body, body.vy)) {
-    body.vy = PHYS.jumpSpeed * 0.9;
-    const r = stompBoss(boss);
-    if (r === 'bounce') {
-      audio.play('bounce');
-      toast('😤 Brutus is too strong while he is awake! Make him crash into a crate first.', 2.5);
-    } else {
-      audio.play(r === 'defeated' ? 'shoo' : 'bonk');
-      fx.sparkle(boss.x, boss.y + 1.6, boss.z, 0xffe066);
-      if (r === 'defeated') {
-        fx.puff(boss.x, boss.y, boss.z);
-        toast('🏆 You beat Brutus! He gives back the stolen Shadow Paw scroll. Grab it!', 4);
-        scroll.position.set(a.x, a.top + 1.2, a.z);
-        scroll.visible = scrollBeam.visible = true;
-        scrollBeam.position.set(a.x, a.top + 6, a.z);
-        $('boss').hidden = true;
-      } else toast(`💥 Bonk! ${boss.hp} more to go. He's angry now. Find another crate!`, 2.5);
+
+  // the pounce-dash hits once
+  if (time < dashUntil && !dashHit && boss.phase !== 'defeated' && Math.hypot(body.x - boss.x, body.z - boss.z) < BOSS.radius + 0.8 && Math.abs(body.y - boss.y) < 1.4) {
+    dashHit = true;
+    dashUntil = time;
+    damageBoss(s, 2, true);
+  }
+
+  // Miko can't walk through Brutus: push Miko out of his body
+  if (boss.phase !== 'defeated') {
+    const dx = body.x - boss.x;
+    const dz = body.z - boss.z;
+    const d = Math.hypot(dx, dz);
+    const min = BOSS.radius + 0.35;
+    if (d < min && d > 0.001 && body.y < boss.y + BOSS.height) {
+      body.x = boss.x + (dx / d) * min;
+      body.z = boss.z + (dz / d) * min;
     }
   }
+
   for (const e of updateBoss(boss, dt, body, crates, rules.guardSpeed, rules.bossStun)) {
-    if (e === 'windup') audio.play('hurt');
+    if (e === 'angry') {
+      audio.play('hurt');
+      bossHint('😡 He is getting ANGRY! Hide behind a crate, or press SHIFT+F to pounce right now and COUNTER!');
+    }
+    if (e === 'charge') audio.play('swipe');
     if (e === 'crash') {
       audio.play('crack');
-      fx.dust(boss.x, boss.y, boss.z, 14);
-      toast('💫 CRASH! Brutus is dizzy. Pounce on his head now!', 2);
+      fx.dust(boss.x + boss.dirX, boss.y, boss.z + boss.dirZ, 16);
+      shake = 0.45;
+      pop('CRASH!', boss.x, boss.y + 2, boss.z, '#ffffff', true);
+      bossHint('💫 He crashed! He is DAZED: your claws do DOUBLE damage. Swipe him with F!');
     }
+    if (e === 'skid') bossHint('😮‍💨 He missed and is out of breath. Attack now!');
+    if (e === 'swat-windup') bossHint('🐾 His paw is up! Step away!');
+    if (e === 'lost') {
+      pop('?', boss.x, boss.y + 2.3, boss.z, '#ffffff', true);
+      bossHint('🙈 He lost you! Stay hidden behind the crate while he calms down.');
+    }
+    if (e === 'calm') bossHint('😌 He calmed down. Sneak out and claw him!');
     if (e === 'hit-miko' && time > safeUntil) {
-      hurt(s, '🐶 Brutus bumped you! Hide behind a crate so he crashes into it.');
+      shake = 0.4;
+      hurt(s, '🐶 Brutus got you! Watch his mood: hide when he is angry, step away when his paw is up.');
       return true;
     }
   }
@@ -323,7 +414,7 @@ function hurt(s: MissionState, text: string) {
   respawn();
 }
 
-function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; sprint: boolean }, dt: number) {
+function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; sprint: boolean; boost?: number }, dt: number) {
   const events = obs.update(dt, body);
   const jumpsBefore = body.jumpsUsed;
   step(body, inp, dt, allBoxes(), maxJumps());
@@ -414,20 +505,49 @@ function frame(now: number) {
     const mz = -inp.x * sy + inp.z * cy;
     inp.x = mx;
     inp.z = mz;
-    if (inp.attack && time >= swipeReadyAt) {
-      swipeReadyAt = time + 0.45;
+    if (inp.attack && inp.pounce && time >= dashReadyAt) {
+      // POUNCE: a quick dash forward that hits hard
+      dashReadyAt = time + 1.1;
+      dashUntil = time + 0.28;
+      dashHit = false;
+      dashDir = { x: Math.sin(facing), z: Math.cos(facing) };
       swipeTime = time;
+      audio.play('swipe');
+      fx.dust(body.x, body.y, body.z, 6);
+    } else if (inp.attack && time >= swipeReadyAt) {
+      swipeReadyAt = time + 0.25;
+      swipeTime = time;
+      combo = time < comboUntil ? combo + 1 : 1;
+      comboUntil = time + 0.8;
+      const strong = combo >= 3;
+      if (strong) combo = 0;
       audio.play('swipe');
       for (const g of world.guards) {
         const p = g.mesh.position;
         if (!g.gone && Math.hypot(body.x - p.x, body.z - p.z) < SWIPE_RANGE && Math.abs(body.y - p.y) < 1.2) hit(state, g);
       }
+      if (boss && boss.phase !== 'defeated') {
+        const dx = boss.x - body.x;
+        const dz = boss.z - body.z;
+        const d = Math.hypot(dx, dz);
+        const inFront = (dx * Math.sin(facing) + dz * Math.cos(facing)) / (d || 1) > 0.2;
+        if (d < BOSS.radius + 1.6 && inFront && Math.abs(body.y - boss.y) < 1.4) damageBoss(state, strong ? 2 : 1, false);
+      }
+    }
+    if (hitStop > 0) {
+      hitStop -= dt;
+      accumulator = 0;
     }
     accumulator += dt;
     let first = true;
     while (accumulator >= PHYS.fixedStep) {
       prevPos.set(body.x, body.y, body.z);
-      simulate(state, { x: inp.x, z: inp.z, jump: inp.jump && first, sprint: inp.sprint }, PHYS.fixedStep);
+      const dashing = time < dashUntil;
+      simulate(
+        state,
+        dashing ? { x: dashDir.x, z: dashDir.z, jump: false, sprint: false, boost: 2.6 } : { x: inp.x, z: inp.z, jump: inp.jump && first, sprint: inp.sprint },
+        PHYS.fixedStep,
+      );
       first = false;
       accumulator -= PHYS.fixedStep;
       if (state.status !== 'playing') break;
@@ -473,6 +593,7 @@ function frame(now: number) {
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       miko.root.rotation.y += diff * Math.min(1, dt * 14);
     }
+    facing = miko.root.rotation.y;
     miko.root.visible = time > safeUntil || Math.floor(time * 10) % 2 === 0;
     animateCat(miko, time * (inp.sprint && moving > 1 ? 1.5 : 1), Math.min(1, moving / PHYS.speed), !body.onGround);
     // little dust puffs behind Miko while sprinting
@@ -553,19 +674,52 @@ function frame(now: number) {
 
   for (const c of world.coins) c.rotation.y += dt * 3;
   if (boss && dog) {
+    const ph = boss.phase;
     dog.root.position.set(boss.x, boss.y, boss.z);
-    const want = Math.atan2(boss.dirX, boss.dirZ);
-    if (boss.phase !== 'defeated') dog.root.rotation.y = want;
-    const running = boss.phase === 'charge' ? 1 : boss.phase === 'idle' ? 0.4 : 0;
-    dog.legs.forEach((l, i) => (l.rotation.x = Math.sin(time * (boss!.phase === 'charge' ? 22 : 9)) * 0.6 * running * (i % 3 === 0 ? 1 : -1)));
-    dog.root.position.y += boss.phase === 'windup' ? -0.15 : 0;
-    dog.head.rotation.z = boss.phase === 'stunned' ? Math.sin(time * 9) * 0.35 : 0;
-    dog.head.rotation.x = boss.phase === 'windup' ? 0.25 : 0;
-    dog.tail.rotation.y = Math.sin(time * (boss.phase === 'defeated' ? 18 : 4)) * (boss.phase === 'defeated' ? 0.9 : 0.2);
-    if (boss.phase === 'defeated') dog.root.rotation.y = Math.atan2(body.x - boss.x, body.z - boss.z);
-    dog.root.visible = boss.flash === 0 || Math.floor(time * 20) % 2 === 0;
+    if (ph !== 'defeated') dog.root.rotation.y = Math.atan2(boss.dirX, boss.dirZ);
+    else dog.root.rotation.y = Math.atan2(body.x - boss.x, body.z - boss.z);
+    const angry = ph === 'angry' || ph === 'charge' || (boss.furious && ph === 'prowl');
+    const rageGlow = ph === 'angry' || ph === 'charge' ? 1 : boss.rage * 0.6;
+    dog.coat.emissiveIntensity = (boss.flash > 0 ? 0.9 : 0) + rageGlow * 0.35;
+    dog.iris.emissiveIntensity = angry ? 3 : boss.rage * 1.5;
+    dog.iris.color.set(angry ? 0xff2020 : 0x2a1a10);
+    const shakeAmt = ph === 'angry' ? 0.06 : 0;
+    dog.body.position.set(Math.sin(time * 70) * shakeAmt, ph === 'tired' ? -0.08 + Math.sin(time * 10) * 0.04 : ph === 'angry' ? -0.12 : 0, 0);
+    dog.body.rotation.x = ph === 'angry' ? 0.12 : ph === 'charge' ? 0.18 : ph === 'searching' ? 0.22 : 0;
+    dog.head.rotation.z = ph === 'dazed' ? Math.sin(time * 9) * 0.35 : 0;
+    dog.head.rotation.y = ph === 'searching' ? Math.sin(time * 2.5) * 0.6 : 0;
+    dog.head.rotation.x = ph === 'searching' ? 0.35 : 0;
+    dog.brows.forEach((br) => (br.rotation.z = Math.PI / 2 + (br.userData.side as number) * (angry ? 0.85 : ph === 'dazed' || ph === 'tired' ? 0.1 : 0.45)));
+    dog.ears.forEach((e) => (e.rotation.x = ph === 'charge' ? -0.9 : 0));
+    dog.tongue.visible = ph === 'tired' || ph === 'defeated' || ph === 'dazed';
+    const moving = ph === 'charge' ? 1 : ph === 'prowl' || ph === 'searching' ? 0.45 : 0;
+    dog.legs.forEach((l, i) => (l.rotation.x = Math.sin(time * (ph === 'charge' ? 24 : 9)) * 0.6 * moving * (i % 3 === 0 ? 1 : -1)));
+    if (ph === 'swat') dog.legs[1].rotation.x = -1.4;
+    dog.tail.rotation.y = Math.sin(time * (ph === 'defeated' ? 18 : 4)) * (ph === 'defeated' ? 0.9 : 0.2);
+    if (ph === 'angry' && Math.random() < dt * 14) {
+      const n = dog.head.localToWorld(dog.nose.clone());
+      fx.puff(n.x, n.y - 0.5, n.z);
+    }
+    if (ph === 'charge' && Math.random() < dt * 20) fx.dust(boss.x, boss.y, boss.z, 2);
+    if (ph === 'dazed') {
+      dazeStars.visible = true;
+      dazeStars.position.set(boss.x, boss.y + 2.1, boss.z);
+      dazeStars.rotation.y = time * 5;
+    } else dazeStars.visible = false;
     $('boss-fill').style.width = `${(boss.hp / boss.maxHp) * 100}%`;
-    $('boss-state').textContent = boss.phase === 'stunned' ? '💫 DIZZY! Pounce now!' : boss.phase === 'windup' ? '⚠️ Getting ready to charge!' : boss.phase === 'charge' ? '💨 CHARGING!' : '';
+    $('boss-hp').textContent = `${boss.hp} / ${boss.maxHp}`;
+    $('boss-rage').style.width = `${(ph === 'angry' || ph === 'charge' ? 1 : boss.rage) * 100}%`;
+    const moods: Record<string, string> = {
+      prowl: boss.furious ? '😡 FURIOUS! Stay near the crates' : '🐶 Prowling. Claw him with F!',
+      angry: '😡 ANGRY! Hide behind a crate, or SHIFT+F to COUNTER!',
+      charge: '💨 CHARGING!',
+      dazed: '💫 DAZED! Double damage, claw him!',
+      tired: '😮‍💨 Tired! Attack now!',
+      swat: '🐾 Paw up! Step away!',
+      searching: '❓ He lost you. Stay hidden...',
+      defeated: '',
+    };
+    $('boss-state').textContent = moods[ph];
   }
   if (scroll.visible) {
     scroll.rotation.y = time * 2;
@@ -585,6 +739,12 @@ function frame(now: number) {
   camTarget.lerp(tmp.set(drawPos.x + fwdX * 1.5, drawPos.y + 1, drawPos.z + fwdZ * 1.5), k);
   camera.position.lerp(tmp.set(drawPos.x - fwdX * 8, drawPos.y + 5, drawPos.z - fwdZ * 8), k);
   camera.lookAt(camTarget);
+  if (shake > 0) {
+    shake = Math.max(0, shake - dt * 1.6);
+    camera.position.x += (Math.random() - 0.5) * shake * 0.5;
+    camera.position.y += (Math.random() - 0.5) * shake * 0.5;
+  }
+  updatePops(dt);
   // move the shadow area in whole shadow-pixel steps, so shadow edges don't crawl
   const texel = 32 / 2048;
   shadowSnap.set(Math.round(body.x / texel) * texel, Math.round(body.y / texel) * texel, Math.round(body.z / texel) * texel);
@@ -613,6 +773,11 @@ requestAnimationFrame(frame);
     return body;
   },
   obstacleZ: () => obs.moverBoxes[0]?.max[2] ?? null,
+  /** Tests can turn Miko to face a direction (radians). */
+  set face(a: number) {
+    facing = a;
+    miko.root.rotation.y = a;
+  },
   get boss() {
     return boss;
   },

@@ -33,7 +33,8 @@
         <ol class="steps">
           <li><span>🎯</span><div><b id="howto-goal"></b></div></li>
           <li><span>🦘</span><div>Jump from roof to roof. <b>You can only land on roofs with a glowing blue edge.</b> Press jump just before the edge, and watch the dark spot under Miko to see where you will land.</div></li>
-          <li><span>🐀</span><div>Rat Gang lookouts catch you if you bump into their red circle. <b>Sneak past</b> them, or fight back: <b>pounce on their heads</b> or <b>swipe with your paw</b>. One hit makes a lookout dizzy, a second hit chases it away!</div></li>
+          <li><span>🐀</span><div>Rat Gang lookouts catch you if you bump into their red circle. <b>Sneak past</b> them, or fight back: <b>swipe with your paw</b>. One hit makes a lookout dizzy, a second hit chases it away!</div></li>
+          <li><span>🐾</span><div><b>Fighting:</b> press <b>F</b> to claw (3 claws in a row = a big hit). Hold <b>SHIFT</b> and press <b>F</b> to <b>pounce</b> forward. Pounce right when an enemy is about to charge to <b>COUNTER</b> it!</div></li>
           <li><span>🧗</span><div>Every rooftop has a new challenge: moving platforms, bouncy awnings, crumbling tiles, a giant fan, a narrow plank and searchlights!</div></li>
           <li><span>🪙</span><div>Grab the glowing coins. Some are hidden on chimneys and high roofs.</div></li>
           <li><span>🌅</span><div>Be quick! Finish before the sunrise bar fills up.</div></li>
@@ -46,7 +47,7 @@
         </div>
         <div id="keys-touch" class="keys-box" hidden>
           <div>👈 Put your thumb on the <b>left side</b> and slide to move</div>
-          <div>👉 Tap the pink <b>JUMP</b> button to jump, and the blue <b>SWIPE</b> button to swipe</div>
+          <div>👉 Tap the pink <b>JUMP</b> button to jump, and the blue <b>SWIPE</b> button to claw. Hold <b>RUN</b> and tap <b>SWIPE</b> to pounce.</div>
           <div>🏃 Hold the yellow <b>RUN</b> button to sprint</div>
           <div>👀 Slide your right thumb on the screen to look around</div>
         </div>
@@ -62,11 +63,12 @@
       </div>
       <p id="objective"></p>
       <div id="boss" hidden>
-        <div class="boss-name">🐶 BRUTUS THE GUARD DOG</div>
+        <div class="boss-name">🐶 BRUTUS THE GUARD DOG <span id="boss-hp"></span></div>
         <div class="boss-bar"><div id="boss-fill"></div></div>
+        <div class="rage-row"><span>ANGER</span><div class="rage-bar"><div id="boss-rage"></div></div></div>
         <div id="boss-state"></div>
       </div>
-      <div id="keys-hint" class="keys-hint"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> Move &nbsp; <kbd class="wide">SPACE</kbd> Jump &nbsp; <kbd>SHIFT</kbd> Sprint &nbsp; <kbd>F</kbd> Swipe &nbsp; <kbd>Q</kbd><kbd>E</kbd> or drag: Look &nbsp; <kbd>M</kbd> Sound</div>
+      <div id="keys-hint" class="keys-hint"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> Move &nbsp; <kbd class="wide">SPACE</kbd> Jump &nbsp; <kbd>SHIFT</kbd> Sprint &nbsp; <kbd>F</kbd> Claw &nbsp; <kbd>SHIFT</kbd>+<kbd>F</kbd> Pounce &nbsp; <kbd>Q</kbd><kbd>E</kbd> or drag: Look &nbsp; <kbd>M</kbd> Sound</div>
       <button id="btn-mute" class="mute" aria-label="Sound on or off"></button>
       <div class="sun">
         <div id="sun-bar"></div>

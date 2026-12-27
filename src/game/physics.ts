@@ -41,6 +41,8 @@ export interface MoveInput {
   jump: boolean;
   /** True while the sprint button is held: Miko runs faster and jumps farther. */
   sprint?: boolean;
+  /** Extra speed multiplier, used for the pounce-dash. Lets the input go past full speed. */
+  boost?: number;
 }
 
 export const PHYS = {
@@ -89,7 +91,7 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
   const len = Math.hypot(input.x, input.z);
   const ix = len > 1 ? input.x / len : input.x;
   const iz = len > 1 ? input.z / len : input.z;
-  const speed = PHYS.speed * (input.sprint ? PHYS.sprintBoost : 1);
+  const speed = PHYS.speed * (input.sprint ? PHYS.sprintBoost : 1) * (input.boost ?? 1);
   body.vx = ix * speed;
   body.vz = iz * speed;
 
