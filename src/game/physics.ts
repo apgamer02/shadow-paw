@@ -6,6 +6,8 @@ export type Vec3 = [number, number, number];
 export interface Box {
   min: Vec3;
   max: Vec3;
+  /** Landing on this box launches Miko upward at this speed (a bouncy awning). */
+  bounce?: number;
 }
 
 export interface Body {
@@ -22,6 +24,12 @@ export interface Body {
   coyote: number;
   /** Seconds left in which an early jump press still counts when Miko lands. */
   jumpBuffer: number;
+  /** The box Miko is standing on (used to ride moving platforms), or null in the air. */
+  ground: Box | null;
+  /** Set for one step when Miko bounced off a bouncy box. */
+  bounced: boolean;
+  /** Set for one step when Miko landed. Holds the falling speed, for effects. */
+  landedSpeed: number;
 }
 
 export interface MoveInput {
@@ -53,7 +61,7 @@ export const PHYS = {
 };
 
 export function makeBody(at: Vec3): Body {
-  return { x: at[0], y: at[1], z: at[2], vx: 0, vy: 0, vz: 0, onGround: false, jumpsUsed: 0, coyote: 0, jumpBuffer: 0 };
+  return { x: at[0], y: at[1], z: at[2], vx: 0, vy: 0, vz: 0, onGround: false, jumpsUsed: 0, coyote: 0, jumpBuffer: 0, ground: null, bounced: false, landedSpeed: 0 };
 }
 
 /** Tallest jump Miko can make, in world units. Useful for level design checks. */
@@ -108,6 +116,10 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
   body.vy += PHYS.gravity * dt;
   let ny = body.y + body.vy * dt;
   let landed = false;
+  let support: Box | null = null;
+  const fallSpeed = -body.vy;
+  body.bounced = false;
+  body.landedSpeed = 0;
   if (body.vy > 0) {
     // bump your head on something above
     for (const b of boxes) {
@@ -120,15 +132,25 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
   if (body.vy <= 0) {
     for (const b of boxes) {
       const top = b.max[1];
-      if (insideXZ(b, body.x, body.z, PHYS.ledgeGrace) && body.y >= top - 0.05 && ny <= top) {
+      if (insideXZ(b, body.x, body.z, PHYS.ledgeGrace) && body.y >= top - 0.05 && ny <= top && (!support || top >= support.max[1])) {
         ny = top;
         body.vy = 0;
         landed = true;
+        support = b;
       }
     }
   }
+  if (support?.bounce) {
+    body.vy = support.bounce;
+    body.jumpsUsed = 1;
+    body.bounced = true;
+    landed = false;
+    support = null;
+  }
+  if (landed && !body.onGround) body.landedSpeed = fallSpeed;
   body.y = ny;
   body.onGround = landed;
+  body.ground = support;
   if (landed) {
     body.jumpsUsed = 0;
     body.coyote = PHYS.coyoteTime;

@@ -26,6 +26,9 @@ npm run check     # typecheck + tests + build. Must pass before every pull reque
 | `src/game/physics.ts` | Movement and jumping rules. No graphics. |
 | `src/game/mission-state.ts` | Hearts, coins, sunrise timer, win and lose. No graphics. |
 | `src/game/difficulty.ts` | Easy, Medium, Hard numbers. |
+| `src/game/obstacles.ts` | Rules for moving platforms, bouncy awnings, crumbling tiles, fans and searchlights. No graphics. |
+| `src/game/obstacle-view.ts`, `src/game/fx.ts` | Obstacle models and particle effects. |
+| `src/engine/audio.ts` | Sound effects made in code (no sound files). |
 | `src/game/progress.ts` | Saves progress on the device only. |
 | `src/game/style.ts` | Colors, materials and the `block()` helper for the art style. |
 | `src/game/characters.ts` | Miko, kittens, Rat Gang lookouts, coins. |
@@ -45,7 +48,8 @@ Keep game rules in files with no graphics code, so they can be tested. Keep cont
 2. **Follow the story and art style docs.** Don't invent new main characters, change the story, or change the look without owner review.
 3. **Small, focused pull requests.** One feature or fix per pull request. Never push to `main`; it is protected.
 4. **Tests.** Add or update tests for any rule or mission you add. `npm run check` must pass.
-5. **Every mission must be finishable.** Keep the robot playthrough passing. If a new mission needs a new move, teach the robot that move in the test.
+5. **Every mission must be finishable.** Each mission has a `route` the robot player follows in `tests/playthrough.test.ts`. Keep it passing. If a new mission needs a new move or obstacle, teach the robot that move.
+9. **Variety.** Every few roofs should add a different challenge (height change, moving platform, bouncer, crumbling tiles, fan, plank, searchlight, lookout). Avoid long stretches of plain "run and jump".
 6. **Phones matter.** Every feature must work with touch controls and run smoothly on a mid-range phone. Test at 1280x720 and at a phone size such as 844x390.
 7. **No new libraries** without owner review.
 8. **Keep it readable.** Plain names, short functions, a one-line comment at the top of each file saying what it is for.

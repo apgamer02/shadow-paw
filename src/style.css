@@ -171,3 +171,16 @@ kbd.wide { min-width: 90px; }
   color: #fff;
   font: 900 16px system-ui, sans-serif;
 }
+
+.mute {
+  position: absolute;
+  pointer-events: auto;
+  top: max(12px, env(safe-area-inset-top));
+  right: calc(max(16px, env(safe-area-inset-right)) + min(40vw, 260px) + 12px);
+  width: 38px;
+  height: 30px;
+  border: 0;
+  background: rgba(10, 12, 32, 0.7);
+  font-size: 18px;
+  cursor: pointer;
+}

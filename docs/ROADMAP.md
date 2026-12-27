@@ -5,6 +5,8 @@ Work top to bottom. Each line is about one pull request. Items marked (major) ne
 ## Done
 - [x] Chapter 1, Mission 1 "The Lost Kitten": run, jump, coins, Rat Gang lookouts, checkpoints, sunrise timer, Easy/Medium/Hard, touch controls, offline play.
 
+- [x] Varied rooftops: different heights, a bonus roof, window-washer platform, bouncy awning, crumbling tiles, spinning fan, narrow plank, searchlight. Camera look-around, sound effects, landing dust, coin sparkles.
+
 ## Next: finish Chapter 1 (The Rooftops)
 - [ ] Hide in shadows: dark zones where lookouts cannot see Miko (sneaking).
 - [ ] Lookouts with a short vision cone instead of only a danger ring.
