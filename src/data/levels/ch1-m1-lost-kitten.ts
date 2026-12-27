@@ -15,7 +15,7 @@ export const ch1LostKitten: Mission = {
   objective: 'Find the lost kitten. Follow the blue light!',
   hint: 'Every rooftop has a new challenge. Watch your shadow to see where you will land, and drag the mouse (or press Q and E) to look around.',
   tips: [
-    { at: [0, -2.5], radius: 2, text: 'Press SPACE (or tap JUMP) near the edge to jump to the next roof!' },
+    { at: [0, -2.5], radius: 2, text: 'Roofs with a glowing blue edge are safe to land on. Press SPACE (or tap JUMP) near the edge to jump!' },
     { at: [0, -22.5], radius: 2.5, text: '🐀 A Rat Gang lookout! Sneak past, or fight: pounce on its head or press F (SWIPE). Hit it twice to chase it away!' },
     { at: [0, -27.6], radius: 1.8, text: '🪟 A window-washer platform! Wait for it to come close, hop on, and ride it across.' },
     { at: [0, -37.2], radius: 1.8, text: '⛱️ Jump onto the striped awning to bounce way up the tall building! Keep running forward.' },

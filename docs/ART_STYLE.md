@@ -1,15 +1,19 @@
-# Art style: Blocky + night glow
+# Art style: Toy blocks + night glow
 
 ![Style reference](style-reference.png)
 
-The owner chose this look on 2026-12-27.
+Chosen by the owner on 2026-12-27 ("Blocky + night glow"), upgraded the same day to look richer.
 
 ## The rules
-- **Everything is made of boxes.** Characters, buildings and props are built from boxes with `block()` in `src/game/style.ts`. No round, smooth or high-detail models.
-- **It is always night** (until the sunrise at the end of a mission). Dark blue and purple buildings, a big blocky moon, stars.
-- **Light comes from glowing things:** yellow windows, pink, cyan and green neon signs, glowing eyes, coins. Use `mat(color, glow)` with glow above 0 to make something light up. The bloom effect makes it shine.
+- **Characters and props are toy blocks with soft rounded edges** (`rblock()` and `smat()` in `src/game/style.ts`). Plain sharp boxes (`block()`) are for buildings, trims and small details.
+- **Buildings have real fronts:** brick, concrete or glass, with window frames, sills, floors and lit or dark windows, painted in code in `src/game/textures.ts`. Windows stay the same size on every building (`tiledBox()`).
+- **It is always night** until the sunrise at the end of a mission: a sky gradient with stars, a big moon with a halo, purple clouds, three layers of far skyline, and a street far below with street lights and moving car lights.
+- **Light comes from glowing things:** windows, neon signs, eyes, coins, the kitten's beam. Bloom makes them shine. Keep point lights few so phones stay smooth.
+- **Where you can land is always clear:**
+  - Every roof (or plank) Miko can land on has a **glowing cyan edge** (`PALETTE.landable`). Nothing else may use that color.
+  - Background buildings are never close to the path at a similar height: they are either far away, much taller (walls), or much lower. `looksReachable()` in `src/game/world.ts` enforces this.
+  - Anything that looks solid on a roof must be solid (chimneys, water tanks). Flat details only otherwise.
 - **Colors come from `PALETTE`** in `src/game/style.ts`. Add new colors there, not inline.
-- **Miko** is a dark gray cat with a red ninja headband, a red scarf with a silver paw badge, yellow glowing eyes and a white muzzle.
-- **The Rat Gang** are gray rats with purple bandanas and glowing red eyes.
-- **Friendly characters** use warmer colors (orange, cream, soft green). Danger uses `PALETTE.danger` red, such as the ring around a lookout.
-- **Readable on a phone:** important things glow or have strong contrast. Keep the number of lights small so phones stay smooth.
+- **Miko:** dark gray cat, white muzzle, chest and paws, big yellow eyes that blink, whiskers, a red ninja headband and scarf that flutter, a silver paw badge.
+- **The Rat Gang:** gray rats with purple bandanas, glowing red eyes, big pink ears and whiskers.
+- **Danger is red** (`PALETTE.danger`): lookout rings, the fan blade tip, antenna lights.
