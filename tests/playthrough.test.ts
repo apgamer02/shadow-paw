@@ -12,7 +12,8 @@ const inside = (b: Box, x: number, z: number) => x >= b.min[0] && x <= b.max[0] 
 describe('robot playthrough', () => {
   for (const m of MISSIONS) {
     it(`${m.id} can be finished by following its route`, () => {
-      const statics = missionBoxes(m.roofs);
+      const statics = missionBoxes(m.roofs, m.crates);
+      let maxJumps = m.startPowers?.includes('doubleJump') ? 2 : 1;
       const obs = new Obstacles(m);
       const body = makeBody(m.start);
       const log: string[] = [];
@@ -20,7 +21,7 @@ describe('robot playthrough', () => {
 
       const tick = (x: number, z: number, jump: boolean) => {
         if (obs.update(DT, body).includes('fan')) fanHits++;
-        step(body, { x, z, jump }, DT, [...statics, ...obs.boxes()]);
+        step(body, { x, z, jump }, DT, [...statics, ...obs.boxes()], maxJumps);
         expect(hasFallen(body), `fell; last steps: ${log.slice(-3).join(' | ')}`).toBe(false);
       };
 
@@ -43,7 +44,7 @@ describe('robot playthrough', () => {
         return Math.min(edgeX, edgeZ) < 0.35;
       };
 
-      const runTo = (tx: number, ty: number, tz: number, opts: { jumpAt?: number; bounce?: boolean } = {}) => {
+      const runTo = (tx: number, ty: number, tz: number, opts: { jumpAt?: number; bounce?: boolean; double?: boolean } = {}) => {
         for (let f = 0; f < 120 * 20; f++) {
           const dx = tx - body.x;
           const dz = tz - body.z;
@@ -51,13 +52,21 @@ describe('robot playthrough', () => {
           if (opts.bounce && body.bounced) return;
           if (!opts.bounce && body.onGround && len < 0.6 && Math.abs(body.y - ty) < 0.05) return;
           const k = len > 0.05 ? Math.min(1, len / 0.3) / len : 0;
-          tick(dx * k, dz * k, wantsJump(dx / (len || 1), dz / (len || 1), tx, tz, opts.jumpAt));
+          // second jump near the top of the first one, if the target is still higher or far away
+          const second = !!opts.double && !body.onGround && body.jumpsUsed === 1 && body.vy < 1.5 && (ty > body.y - 0.2 || len > 2);
+          tick(dx * k, dz * k, second || wantsJump(dx / (len || 1), dz / (len || 1), tx, tz, opts.jumpAt));
         }
         throw new Error(`could not reach ${tx},${ty},${tz}; Miko is at ${body.x.toFixed(2)},${body.y.toFixed(2)},${body.z.toFixed(2)}`);
       };
 
       for (const s of m.route) {
         log.push(JSON.stringify(s));
+        if ('defeatBoss' in s) {
+          // the boss fight itself is tested in boss.test.ts; here Miko wins and learns the reward
+          expect(m.boss, 'a defeatBoss step needs a boss').toBeDefined();
+          if (m.boss!.reward === 'doubleJump') maxJumps = 2;
+          continue;
+        }
         if ('ride' in s) {
           const mv = m.movers![s.ride];
           // wait for the platform at our end, step on, ride, step off

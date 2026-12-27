@@ -8,7 +8,8 @@ import { Audio } from './engine/audio';
 import { Effects } from './game/fx';
 import { CRUMBLE_SHAKE, Obstacles } from './game/obstacles';
 import { ObstacleView } from './game/obstacle-view';
-import { animateCat, makeCat } from './game/characters';
+import { animateCat, makeCat, makeDog, makeScroll } from './game/characters';
+import { createBoss, onBossHead, stompBoss, updateBoss, type BossState, type Power } from './game/boss';
 import { DIFFICULTY, DIFFICULTY_ORDER, type Difficulty } from './game/difficulty';
 import {
   collectCoin,
@@ -25,12 +26,21 @@ import {
   type MissionState,
 } from './game/mission-state';
 import { groundUnder, hasFallen, makeBody, PHYS, step, type Body } from './game/physics';
-import { saveResult } from './game/progress';
+import { loadProgress, saveResult } from './game/progress';
 import { buildWorld } from './game/world';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const mission = MISSIONS[0];
+// which mission to play: ?m=<mission id>, otherwise the first one
+const missionIndex = Math.max(0, MISSIONS.findIndex((m) => m.id === new URLSearchParams(location.search).get('m')));
+const mission = MISSIONS[missionIndex];
+const nextMission = MISSIONS[missionIndex + 1];
+const goToMission = (id: string) => {
+  const u = new URL(location.href);
+  u.searchParams.set('m', id);
+  u.searchParams.set('play', state?.difficulty ?? 'medium');
+  location.href = u.toString();
+};
 const scene = new THREE.Scene();
 const { renderer, camera, render, adapt } = createRenderer($<HTMLCanvasElement>('game'), scene);
 const world = buildWorld(scene, mission, renderer);
@@ -42,6 +52,23 @@ const obsView = new ObstacleView(scene, obs);
 const fx = new Effects(scene);
 const audio = new Audio();
 const allBoxes = () => [...world.boxes, ...obs.boxes()];
+const powers = new Set<Power>();
+const maxJumps = () => (powers.has('doubleJump') ? 2 : 1);
+
+// ---------- boss
+let boss: BossState | null = null;
+const dog = mission.boss ? makeDog() : null;
+if (dog) scene.add(dog.root);
+const scroll = makeScroll();
+scroll.visible = false;
+scene.add(scroll);
+const scrollBeam = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.4, 0.8, 12, 16, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
+);
+scrollBeam.visible = false;
+scene.add(scrollBeam);
+let bossSeen = false;
 /** Camera angle around Miko. 0 = behind, looking forward. */
 let yaw = 0;
 let squash = 0;
@@ -108,8 +135,19 @@ function show(id: ScreenId) {
 }
 
 function buildMenu() {
-  $('mission-title').textContent = `Chapter ${mission.chapter}: ${mission.title}`;
+  $('mission-title').textContent = `Chapter ${mission.chapter}, Mission ${missionIndex + 1}: ${mission.title}`;
   $('mission-intro').textContent = mission.intro;
+  const done = loadProgress();
+  const list = $('missions');
+  list.innerHTML = '';
+  MISSIONS.forEach((m, i) => {
+    const b = document.createElement('button');
+    b.className = 'btn ghost' + (i === missionIndex ? ' current' : '');
+    const finished = Object.values(done[m.id] ?? {}).some((r) => r?.completed);
+    b.textContent = `${finished ? '✅ ' : ''}${i + 1}. ${m.title}`;
+    b.onclick = () => i !== missionIndex && goToMission(m.id);
+    list.append(b);
+  });
   const row = $('difficulty');
   row.innerHTML = '';
   for (const d of DIFFICULTY_ORDER) {
@@ -156,6 +194,12 @@ function updateHud(s: MissionState) {
 function begin(d: Difficulty) {
   audio.unlock();
   obs.reset();
+  powers.clear();
+  for (const pw of mission.startPowers ?? []) powers.add(pw);
+  boss = mission.boss ? createBoss(mission.boss, Math.max(1, mission.boss.hits + DIFFICULTY[d].bossHits)) : null;
+  bossSeen = false;
+  scroll.visible = scrollBeam.visible = false;
+  $('boss').hidden = true;
   cracked.clear();
   yaw = 0;
   state = startMission(mission, d);
@@ -174,6 +218,7 @@ function begin(d: Difficulty) {
 
 function respawn() {
   if (!state) return;
+  if (boss && boss.phase !== 'defeated') Object.assign(boss, { x: boss.data.start[0], z: boss.data.start[1], phase: 'idle', timer: 1.4 });
   body = makeBody(mission.checkpoints[state.checkpoint] ?? mission.start);
   safeUntil = time + 1.5;
 }
@@ -188,11 +233,14 @@ function finish(s: MissionState) {
         ? 'Miko had to rush home before Sam woke up. Try a little faster!'
         : 'Watch out for the Rat Gang lookouts. Sneak past when they walk away, or hit them twice (pounce or swipe) to chase them away.';
   if (s.status === 'won') saveResult(mission.id, s.difficulty, s.coins);
+  $('next').hidden = !(s.status === 'won' && nextMission);
+  if (s.status === 'won' && nextMission) $('next').textContent = `Next: ${nextMission.title} ▶`;
   show('end');
   $('again').focus();
 }
 
 $('again').onclick = () => state && begin(state.difficulty);
+$('next').onclick = () => nextMission && goToMission(nextMission.id);
 $('to-menu').onclick = () => {
   state = null;
   buildMenu();
@@ -214,6 +262,59 @@ function hit(s: MissionState, g: (typeof world.guards)[number]) {
   }
 }
 
+// ---------- the boss fight. Returns true if Miko got hurt (and was sent back).
+function simulateBoss(s: MissionState, dt: number): boolean {
+  if (!boss) return false;
+  const rules = DIFFICULTY[s.difficulty];
+  const a = boss.data.arena;
+  const onArena = Math.abs(body.x - a.x) < a.w / 2 && Math.abs(body.z - a.z) < a.d / 2 && Math.abs(body.y - a.top) < 3;
+  if (onArena && !bossSeen && boss.phase !== 'defeated') {
+    bossSeen = true;
+    $('boss').hidden = false;
+  }
+  const crates = mission.crates ?? [];
+  if (onBossHead(boss, body, body.vy)) {
+    body.vy = PHYS.jumpSpeed * 0.9;
+    const r = stompBoss(boss);
+    if (r === 'bounce') {
+      audio.play('bounce');
+      toast('😤 Brutus is too strong while he is awake! Make him crash into a crate first.', 2.5);
+    } else {
+      audio.play(r === 'defeated' ? 'shoo' : 'bonk');
+      fx.sparkle(boss.x, boss.y + 1.6, boss.z, 0xffe066);
+      if (r === 'defeated') {
+        fx.puff(boss.x, boss.y, boss.z);
+        toast('🏆 You beat Brutus! He gives back the stolen Shadow Paw scroll. Grab it!', 4);
+        scroll.position.set(a.x, a.top + 1.2, a.z);
+        scroll.visible = scrollBeam.visible = true;
+        scrollBeam.position.set(a.x, a.top + 6, a.z);
+        $('boss').hidden = true;
+      } else toast(`💥 Bonk! ${boss.hp} more to go. He's angry now. Find another crate!`, 2.5);
+    }
+  }
+  for (const e of updateBoss(boss, dt, body, crates, rules.guardSpeed, rules.bossStun)) {
+    if (e === 'windup') audio.play('hurt');
+    if (e === 'crash') {
+      audio.play('crack');
+      fx.dust(boss.x, boss.y, boss.z, 14);
+      toast('💫 CRASH! Brutus is dizzy. Pounce on his head now!', 2);
+    }
+    if (e === 'hit-miko' && time > safeUntil) {
+      hurt(s, '🐶 Brutus bumped you! Hide behind a crate so he crashes into it.');
+      return true;
+    }
+  }
+  // grab the scroll
+  if (scroll.visible && Math.hypot(body.x - scroll.position.x, body.z - scroll.position.z) < 1.2 && Math.abs(body.y + 0.8 - scroll.position.y) < 1.2) {
+    scroll.visible = scrollBeam.visible = false;
+    powers.add(boss.data.reward);
+    audio.play('win');
+    fx.sparkle(body.x, body.y + 1, body.z, 0xffe9a0);
+    toast('⚡ NEW POWER: DOUBLE JUMP! Press jump again while you are in the air to jump even higher!', 6);
+  }
+  return false;
+}
+
 // ---------- one physics step
 function hurt(s: MissionState, text: string) {
   loseHeart(s);
@@ -225,7 +326,12 @@ function hurt(s: MissionState, text: string) {
 function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; sprint: boolean }, dt: number) {
   const events = obs.update(dt, body);
   const jumpsBefore = body.jumpsUsed;
-  step(body, inp, dt, allBoxes());
+  step(body, inp, dt, allBoxes(), maxJumps());
+  if (body.jumpsUsed === 2 && jumpsBefore === 1) {
+    audio.play('bounce');
+    fx.sparkle(body.x, body.y + 0.3, body.z, 0x9fe8ff);
+  }
+  if (boss && simulateBoss(s, dt)) return;
   if (body.bounced) {
     audio.play('bounce');
     fx.dust(body.x, body.y, body.z, 10);
@@ -249,6 +355,9 @@ function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; s
   });
   if (time > safeUntil && events.includes('fan')) return hurt(s, '🌀 Whoosh! The fan blade knocked Miko back. Jump over it as it swings around!');
   if (time > safeUntil && events.includes('spotted')) return hurt(s, '🔦 The searchlight spotted you! Wait for the light to move away, then run.');
+  if (time > safeUntil && events.includes('steam')) return hurt(s, '♨️ Ouch, hot steam! Watch for the hiss and glow, then cross a quiet vent.');
+  if (time > safeUntil && events.includes('laser')) return hurt(s, '🚨 You tripped the Rat Gang laser! Run under it when it is high, or jump over it when it is low.');
+  if (time > safeUntil && events.includes('swing')) return hurt(s, '🪧 Bonk! The swinging sign knocked you back. Wait until it swings to the side.');
   if (hasFallen(body)) {
     loseHeart(s);
     audio.play('hurt');
@@ -443,6 +552,25 @@ function frame(now: number) {
   }
 
   for (const c of world.coins) c.rotation.y += dt * 3;
+  if (boss && dog) {
+    dog.root.position.set(boss.x, boss.y, boss.z);
+    const want = Math.atan2(boss.dirX, boss.dirZ);
+    if (boss.phase !== 'defeated') dog.root.rotation.y = want;
+    const running = boss.phase === 'charge' ? 1 : boss.phase === 'idle' ? 0.4 : 0;
+    dog.legs.forEach((l, i) => (l.rotation.x = Math.sin(time * (boss!.phase === 'charge' ? 22 : 9)) * 0.6 * running * (i % 3 === 0 ? 1 : -1)));
+    dog.root.position.y += boss.phase === 'windup' ? -0.15 : 0;
+    dog.head.rotation.z = boss.phase === 'stunned' ? Math.sin(time * 9) * 0.35 : 0;
+    dog.head.rotation.x = boss.phase === 'windup' ? 0.25 : 0;
+    dog.tail.rotation.y = Math.sin(time * (boss.phase === 'defeated' ? 18 : 4)) * (boss.phase === 'defeated' ? 0.9 : 0.2);
+    if (boss.phase === 'defeated') dog.root.rotation.y = Math.atan2(body.x - boss.x, body.z - boss.z);
+    dog.root.visible = boss.flash === 0 || Math.floor(time * 20) % 2 === 0;
+    $('boss-fill').style.width = `${(boss.hp / boss.maxHp) * 100}%`;
+    $('boss-state').textContent = boss.phase === 'stunned' ? '💫 DIZZY! Pounce now!' : boss.phase === 'windup' ? '⚠️ Getting ready to charge!' : boss.phase === 'charge' ? '💨 CHARGING!' : '';
+  }
+  if (scroll.visible) {
+    scroll.rotation.y = time * 2;
+    scroll.position.y = (boss?.data.arena.top ?? 0) + 1.2 + Math.sin(time * 3) * 0.15;
+  }
   obsView.update(time);
   world.update(time, dt);
   fx.update(dt);
@@ -470,6 +598,12 @@ function frame(now: number) {
 
 camera.position.set(body.x, body.y + 5, body.z + 8);
 buildMenu();
+// coming from "Next mission": start right away
+const autoplay = new URLSearchParams(location.search).get('play') as Difficulty | null;
+if (autoplay && DIFFICULTY[autoplay]) {
+  shownHowTo = true;
+  begin(autoplay);
+}
 requestAnimationFrame(frame);
 (window as unknown as { __game: unknown }).__game = {
   get state() {
@@ -479,6 +613,12 @@ requestAnimationFrame(frame);
     return body;
   },
   obstacleZ: () => obs.moverBoxes[0]?.max[2] ?? null,
+  get boss() {
+    return boss;
+  },
+  get powers() {
+    return [...powers];
+  },
   get lookouts() {
     return world.guards.map((g) => ({ x: g.mesh.position.x, y: g.mesh.position.y, z: g.mesh.position.z, dizzy: g.dizzy, gone: g.gone }));
   },

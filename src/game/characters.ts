@@ -212,47 +212,95 @@ export function animateCat(cat: CatModel, time: number, speed: number, inAir: bo
   for (const lid of cat.lids) lid.scale.y = blink ? (lid.userData.full as number) : 0.001;
 }
 
-/** A Rat Gang lookout: a chubby gray rat with a purple bandana, glowing red eyes, round ears and a long tail. */
+/** A Rat Gang lookout: a lean, hunched street rat with a bandit mask, narrow glowing eyes, sharp teeth and claws. */
 export function makeRat(): THREE.Group {
   const r = new THREE.Group();
-  const coat = fur(0x8a8fa8, 0xd0c8ff);
-  const belly = fur(0xd6d2e0, 0xffffff);
-  const pink = plain(0xffa0b4, 0, 0.5);
-  const band = new THREE.MeshPhysicalMaterial({ color: 0x6a45e0, roughness: 0.6, sheen: 1, sheenColor: 0xb090ff });
-  ball(r, coat, [0, 0.4, 0], [0.34, 0.36, 0.42]);
-  ball(r, belly, [0, 0.36, 0.2], [0.24, 0.26, 0.24]);
-  ball(r, coat, [0, 0.76, 0.24], [0.26, 0.24, 0.27]);
-  const snout = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.34, 18), coat);
-  snout.rotation.x = Math.PI / 2;
-  snout.position.set(0, 0.72, 0.58);
-  snout.castShadow = true;
-  r.add(snout);
-  ball(r, pink, [0, 0.73, 0.76], [0.05, 0.045, 0.045], [0, 0, 0], true);
-  ball(r, plain(0xffffff, 0, 0.3), [0, 0.63, 0.66], [0.05, 0.03, 0.02], [0, 0, 0], true);
-  for (const side of [-1, 1]) {
-    const ear = ball(r, coat, [side * 0.2, 1.0, 0.18], [0.15, 0.15, 0.04], [0, side * 0.3, 0]);
-    ear.castShadow = true;
-    ball(r, pink, [side * 0.2, 1.0, 0.2], [0.1, 0.1, 0.02], [0, side * 0.3, 0]);
-    ball(r, plain(PALETTE.danger, 2.6, 0.2), [side * 0.1, 0.84, 0.47], [0.045, 0.05, 0.03], [0, 0, 0], true);
-    ball(r, plain(0xffffff, 3), [side * 0.11, 0.86, 0.5], [0.012, 0.012, 0.01], [0, 0, 0], true);
-    for (const dy of [0, -0.035]) {
-      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.002, 0.3, 4), plain(0xffffff, 0.3));
-      w.position.set(side * 0.17, 0.7 + dy, 0.66);
-      w.rotation.set(0, side * 0.45, Math.PI / 2);
-      r.add(w);
-    }
-    ball(r, coat, [side * 0.2, 0.09, 0.18], [0.1, 0.08, 0.14]);
-    ball(r, coat, [side * 0.2, 0.09, -0.2], [0.11, 0.09, 0.15]);
-    ball(r, pink, [side * 0.2, 0.46, 0.38], [0.06, 0.06, 0.06], [0, 0, 0], true);
+  const coat = fur(0x4b4e5e, 0x8a8ac8);
+  const belly = fur(0x6d7082, 0xb0b0d0);
+  const skin = plain(0x9a6a78, 0, 0.55);
+  const mask = new THREE.MeshPhysicalMaterial({ color: 0x3a2470, roughness: 0.6, sheen: 1, sheenColor: 0x9070ff });
+  const eyeGlow = plain(0xff1424, 1.6, 0.2);
+  const bone = plain(0xf2e6b8, 0, 0.35);
+  const dark = plain(0x111118, 0, 0.5);
+
+  // hunched, lean body leaning forward
+  const torso = capsule(r, coat, 0.2, 0.42, [0, 0.62, 0.02], [Math.PI / 2 - 0.55, 0, 0]);
+  torso.scale.set(0.9, 1, 1);
+  ball(r, belly, [0, 0.58, 0.16], [0.14, 0.2, 0.12], [-0.5, 0, 0]);
+  ball(r, coat, [0, 0.84, -0.02], [0.19, 0.16, 0.2]); // hunched shoulders
+  // spiky fur on the back
+  for (let i = 0; i < 5; i++) {
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 6), coat);
+    spike.position.set((i % 2 ? 0.05 : -0.05), 0.98 - i * 0.07, -0.16 - i * 0.08);
+    spike.rotation.x = -0.7 - i * 0.1;
+    r.add(spike);
   }
-  const bandana = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.055, 8, 28), band);
-  bandana.position.set(0, 0.9, 0.24);
-  bandana.rotation.set(Math.PI / 2 - 0.2, 0, 0);
-  bandana.castShadow = true;
-  r.add(bandana);
-  ribbon(r, band, [0, 0.92, 0.02], [0.9, 0, 0], 0.28, 0.1);
-  tube(r, pink, [[0, 0.3, -0.38], [0, 0.18, -0.7], [0.15, 0.1, -1.0], [0.05, 0.25, -1.25]], 0.03);
-  r.scale.setScalar(1.3);
+  // head: long, low and pointy
+  const head = new THREE.Group();
+  head.position.set(0, 0.92, 0.3);
+  head.rotation.x = 0.15;
+  r.add(head);
+  ball(head, coat, [0, 0, 0], [0.19, 0.16, 0.22]);
+  const snout = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 18), coat);
+  snout.rotation.x = Math.PI / 2;
+  snout.position.set(0, -0.04, 0.3);
+  snout.castShadow = true;
+  head.add(snout);
+  ball(head, dark, [0, -0.04, 0.47], [0.035, 0.03, 0.03], [0, 0, 0], true);
+  for (const side of [-1, 1]) {
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.08, 6), bone);
+    tooth.rotation.x = Math.PI;
+    tooth.position.set(side * 0.022, -0.12, 0.38);
+    head.add(tooth);
+    // narrow glowing eyes under an angry brow, inside the bandit mask
+    ball(head, eyeGlow, [side * 0.09, 0.03, 0.2], [0.06, 0.028, 0.04], [0, side * 0.3, side * 0.35], true);
+    ball(head, plain(0xffffff, 3), [side * 0.08, 0.04, 0.235], [0.012, 0.008, 0.006], [0, 0, 0], true);
+    capsule(head, dark, 0.02, 0.11, [side * 0.09, 0.08, 0.2], [0, 0, Math.PI / 2 - side * 0.5]);
+    // ears: one torn
+    const ear = ball(head, skin, [side * 0.14, 0.16, -0.04], [0.09, side > 0 ? 0.07 : 0.1, 0.025], [0.2, side * 0.4, side * 0.3]);
+    ear.castShadow = true;
+    // whiskers
+    for (const dy of [0, -0.03]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.002, 0.32, 4), plain(0xb8b8c8));
+      w.position.set(side * 0.14, -0.04 + dy, 0.38);
+      w.rotation.set(0, side * 0.5, Math.PI / 2 + side * 0.1);
+      head.add(w);
+    }
+    // thin arms with claws, held up ready to grab
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.16, 0.66, 0.24);
+    arm.rotation.set(-1.0, 0, side * -0.3);
+    capsule(arm, coat, 0.045, 0.2, [0, -0.14, 0]);
+    for (const k of [-1, 0, 1]) {
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.07, 5), bone);
+      claw.position.set(k * 0.025, -0.3, 0.02);
+      claw.rotation.x = Math.PI;
+      arm.add(claw);
+    }
+    r.add(arm);
+    // bent back legs and long feet
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.13, 0.42, -0.1);
+    capsule(leg, coat, 0.075, 0.2, [0, -0.17, 0]);
+    ball(leg, skin, [0, -0.37, 0.07], [0.06, 0.04, 0.13]);
+    r.add(leg);
+  }
+  // bandit mask across the eyes, with ragged tails
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.035, 8, 26), mask);
+  band.position.set(0, 1.0, 0.3);
+  band.rotation.set(Math.PI / 2 - 0.15, 0, 0);
+  band.scale.set(1.08, 1.25, 1);
+  r.add(band);
+  ribbon(r, mask, [0, 1.02, 0.12], [1.0, 0.2, 0], 0.3, 0.07);
+  ribbon(r, mask, [0, 1.0, 0.12], [1.2, -0.25, 0], 0.24, 0.06);
+  // scar across one eye
+  const scar = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.11, 0.01), plain(0xd8b8c0));
+  scar.position.set(0.085, 0.99, 0.49);
+  scar.rotation.z = 0.5;
+  r.add(scar);
+  // long thin tail
+  tube(r, skin, [[0, 0.42, -0.3], [0, 0.22, -0.6], [0.2, 0.12, -0.95], [0.05, 0.3, -1.3], [-0.15, 0.25, -1.5]], 0.022);
+  r.scale.setScalar(1.35);
   return r;
 }
 
@@ -271,5 +319,95 @@ export function makeCoin(): THREE.Object3D {
     ball(g, paw, [x, y, 0.04], [0.03, 0.035, 0.02], [0, 0, 0], true);
     ball(g, paw, [x, y, -0.04], [0.03, 0.035, 0.02], [0, 0, 0], true);
   }
+  return g;
+}
+
+export interface DogModel {
+  root: THREE.Group;
+  head: THREE.Group;
+  legs: THREE.Object3D[];
+  tail: THREE.Object3D;
+  brows: THREE.Object3D[];
+}
+
+/** Brutus the Guard Dog: a big grumpy bulldog with a spiked collar. */
+export function makeDog(): DogModel {
+  const root = new THREE.Group();
+  const coat = fur(0x9a6a44, 0xffd0a0);
+  const light = fur(0xe8d2b4, 0xffffff);
+  const dark = plain(0x1a1210, 0, 0.4);
+  const legs: THREE.Object3D[] = [];
+  for (const [x, z] of [[-0.42, 0.42], [0.42, 0.42], [-0.42, -0.45], [0.42, -0.45]]) {
+    const leg = new THREE.Group();
+    leg.position.set(x, 0.55, z);
+    capsule(leg, coat, 0.17, 0.3, [0, -0.25, 0]);
+    ball(leg, light, [0, -0.5, 0.06], [0.2, 0.11, 0.24]);
+    root.add(leg);
+    legs.push(leg);
+  }
+  ball(root, coat, [0, 0.9, -0.05], [0.72, 0.6, 0.85]);
+  ball(root, light, [0, 0.8, 0.5], [0.5, 0.46, 0.35]);
+  const head = new THREE.Group();
+  head.position.set(0, 1.25, 0.72);
+  root.add(head);
+  ball(head, coat, [0, 0, 0], [0.52, 0.45, 0.45]);
+  ball(head, light, [-0.2, -0.17, 0.3], [0.24, 0.2, 0.2]);
+  ball(head, light, [0.2, -0.17, 0.3], [0.24, 0.2, 0.2]);
+  ball(head, light, [0, -0.3, 0.27], [0.28, 0.14, 0.18]);
+  ball(head, dark, [0, -0.02, 0.45], [0.13, 0.09, 0.08]);
+  for (const side of [-1, 1]) {
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.12, 8), plain(0xffffff, 0, 0.3));
+    tooth.position.set(side * 0.14, -0.2, 0.42);
+    head.add(tooth);
+    ball(head, plain(0xffffff, 0, 0.3), [side * 0.2, 0.13, 0.37], [0.085, 0.07, 0.05]);
+    ball(head, plain(0x2a1a10, 0, 0.2), [side * 0.2, 0.12, 0.415], [0.04, 0.045, 0.02], [0, 0, 0], true);
+    const brow = capsule(head, dark, 0.03, 0.14, [side * 0.2, 0.24, 0.4], [0, 0, Math.PI / 2 + side * 0.45]);
+    brow.userData.side = side;
+    const ear = ball(head, fur(0x6a4630), [side * 0.46, 0.12, -0.02], [0.13, 0.26, 0.08], [0, 0, side * 0.5]);
+    ear.castShadow = true;
+  }
+  const brows = head.children.filter((c) => c.userData.side !== undefined);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.07, 10, 30), plain(0xc0283a, 0, 0.5));
+  collar.position.set(0, 1.05, 0.45);
+  collar.rotation.x = Math.PI / 2 + 0.5;
+  root.add(collar);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 8), plain(0xdfe6ee, 0.2, 0.2, 0.9));
+    spike.position.set(Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5);
+    spike.rotation.set(0, 0, -Math.PI / 2);
+    spike.lookAt(Math.cos(a) * 2, 0, Math.sin(a) * 2);
+    spike.rotateX(Math.PI / 2);
+    const holder = new THREE.Group();
+    holder.position.copy(collar.position);
+    holder.rotation.copy(collar.rotation);
+    holder.rotateX(-Math.PI / 2);
+    holder.add(spike);
+    root.add(holder);
+  }
+  const tail = new THREE.Group();
+  tail.position.set(0, 1.15, -0.85);
+  capsule(tail, coat, 0.08, 0.16, [0, 0.1, 0], [0.5, 0, 0]);
+  root.add(tail);
+  root.scale.setScalar(1.15);
+  return { root, head, legs, tail, brows };
+}
+
+/** The stolen Shadow Paw scroll: a glowing rolled-up paper with a red ribbon. */
+export function makeScroll(): THREE.Group {
+  const g = new THREE.Group();
+  const paper = plain(0xfff1cf, 0.8, 0.6);
+  const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.7, 20), paper);
+  roll.rotation.z = Math.PI / 2;
+  g.add(roll);
+  for (const x of [-0.38, 0.38]) {
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 12), plain(0x8a5a2a, 0, 0.4));
+    knob.rotation.z = Math.PI / 2;
+    knob.position.x = x;
+    g.add(knob);
+  }
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.03, 8, 20), plain(PALETTE.scarf, 0.5, 0.5));
+  band.rotation.y = Math.PI / 2;
+  g.add(band);
   return g;
 }

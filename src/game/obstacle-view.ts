@@ -1,6 +1,6 @@
 // 3D models for the rooftop obstacles. The rules live in obstacles.ts; this file only draws them.
 import * as THREE from 'three';
-import { BLADE_HEIGHT, CRUMBLE_SHAKE, type Obstacles } from './obstacles';
+import { BLADE_HEIGHT, CRUMBLE_SHAKE, SIGN_SIZE, type Obstacles } from './obstacles';
 import { PALETTE, block, mat } from './style';
 
 interface Views {
@@ -9,6 +9,9 @@ interface Views {
   crumbles: THREE.Group[];
   spinners: THREE.Group[];
   searchlights: { disc: THREE.Mesh; beam: THREE.Mesh; lamp: THREE.Vector3 }[];
+  vents: { grate: THREE.Group; steam: THREE.Mesh; puffs: THREE.Mesh[] }[];
+  lasers: { beam: THREE.Mesh; glow: THREE.Mesh; emitters: THREE.Mesh[] }[];
+  swings: { arm: THREE.Group }[];
 }
 
 function stripes(parent: THREE.Object3D, w: number, d: number, y: number, a: number, b: number): void {
@@ -89,7 +92,65 @@ export class ObstacleView {
       scene.add(disc, beam, pole);
       return { disc, beam, lamp };
     });
-    this.v = { movers, bouncers, crumbles, spinners, searchlights };
+    const steamMat = new THREE.MeshBasicMaterial({ color: 0xe8ecff, transparent: true, opacity: 0, depthWrite: false });
+    const vents = (d.vents ?? []).map((v) => {
+      const grate = new THREE.Group();
+      grate.position.set(v.x, v.y, v.z);
+      block(grate, [v.size, 0.08, v.size], mat(0x3a3f55), [0, 0.04, 0]);
+      for (let k = 0; k < 5; k++) block(grate, [v.size * 0.9, 0.1, 0.06], mat(0x15182a), [0, 0.06, -v.size * 0.4 + (k * v.size * 0.8) / 4]);
+      block(grate, [v.size * 0.75, 0.02, v.size * 0.75], mat(0xff7a3c, 0.6), [0, 0.01, 0]);
+      const steam = new THREE.Mesh(new THREE.CylinderGeometry(v.size * 0.45, v.size * 0.3, 2.6, 16, 1, true), steamMat.clone());
+      steam.position.set(v.x, v.y + 1.3, v.z);
+      const puffs = [0, 1, 2, 3].map((k) => {
+        const p = new THREE.Mesh(new THREE.SphereGeometry(v.size * 0.35, 10, 8), steamMat.clone());
+        p.position.set(v.x, v.y + 0.4 + k * 0.6, v.z);
+        scene.add(p);
+        return p;
+      });
+      scene.add(grate, steam);
+      return { grate, steam, puffs };
+    });
+    const lasers = (d.lasers ?? []).map((l) => {
+      const dx = l.to[0] - l.from[0];
+      const dz = l.to[1] - l.from[1];
+      const len = Math.hypot(dx, dz);
+      const ang = Math.atan2(dx, dz);
+      const emitters = [l.from, l.to].map(([x, z]) => {
+        block(scene, [0.22, l.high + 0.5, 0.22], mat(0x2a2e44), [x, l.y + (l.high + 0.5) / 2, z]);
+        block(scene, [0.3, 0.12, 0.3], mat(PALETTE.danger, 1.5), [x, l.y + l.high + 0.55, z]);
+        const e = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.28), mat(PALETTE.danger, 2));
+        scene.add(e);
+        e.position.set(x, l.y, z);
+        return e;
+      });
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, len), new THREE.MeshBasicMaterial({ color: 0xff2a4a }));
+      const glow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, len), new THREE.MeshBasicMaterial({ color: 0xff2a4a, transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending }));
+      for (const m of [beam, glow]) {
+        m.rotation.y = ang;
+        m.position.set((l.from[0] + l.to[0]) / 2, l.y, (l.from[1] + l.to[1]) / 2);
+        scene.add(m);
+      }
+      return { beam, glow, emitters };
+    });
+    const swings = (d.swings ?? []).map((s) => {
+      // a beam across the top holds the chain
+      block(scene, [4, 0.25, 0.25], mat(0x4a4f6e), [s.pivot[0], s.pivot[1] + 0.12, s.pivot[2]]);
+      // posts stand on the roof; the pivot is set length + 0.8 above it
+      const h = s.length + 0.8;
+      for (const sx of [-2, 2]) block(scene, [0.22, h, 0.22], mat(0x4a4f6e), [s.pivot[0] + sx, s.pivot[1] - h / 2, s.pivot[2]]);
+      const arm = new THREE.Group();
+      arm.position.set(...s.pivot);
+      for (let k = 0; k < 6; k++) block(arm, [0.05, s.length / 6 - 0.04, 0.05], mat(0xb0b7c3), [0, -(k + 0.5) * (s.length / 6), 0]);
+      const board = new THREE.Group();
+      board.position.y = -s.length;
+      block(board, SIGN_SIZE, mat(0x1a1d36), [0, 0, 0]);
+      block(board, [SIGN_SIZE[0] * 0.85, 0.12, SIGN_SIZE[2] + 0.04], mat(0xff2e88, 2), [0, 0.2, 0]);
+      block(board, [SIGN_SIZE[0] * 0.6, 0.12, SIGN_SIZE[2] + 0.04], mat(0x22e6ff, 2), [0, -0.15, 0]);
+      arm.add(board);
+      scene.add(arm);
+      return { arm };
+    });
+    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings };
   }
 
   update(time: number): void {
@@ -112,6 +173,25 @@ export class ObstacleView {
       g.rotation.z = c.drop * 0.15;
     });
     this.v.spinners.forEach((g, i) => (g.getObjectByName('blade')!.rotation.y = -o.spinnerAngle(i)));
+    this.v.vents.forEach((v, i) => {
+      const s = o.ventState(i);
+      (v.steam.material as THREE.MeshBasicMaterial).opacity = s === 1 ? 0.35 + Math.sin(time * 30) * 0.05 : 0;
+      v.steam.scale.set(1 + Math.sin(time * 20) * 0.05, 1, 1 + Math.cos(time * 17) * 0.05);
+      v.puffs.forEach((p, k) => {
+        const base = o.data.vents![i].y;
+        const rise = ((time * (s === 1 ? 2.5 : 1) + k * 0.4) % 1.6);
+        p.position.y = base + 0.2 + rise * (s === 1 ? 1.6 : 0.4);
+        (p.material as THREE.MeshBasicMaterial).opacity = s === 1 ? 0.5 * (1 - rise / 1.6) : s > 0 ? 0.25 * (1 - rise / 1.6) : 0;
+        p.scale.setScalar(0.6 + rise * 0.6);
+      });
+    });
+    this.v.lasers.forEach((l, i) => {
+      const y = o.data.lasers![i].y + o.laserHeight(i);
+      l.beam.position.y = l.glow.position.y = y;
+      l.emitters.forEach((e) => (e.position.y = y));
+      (l.glow.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(time * 25) * 0.08;
+    });
+    this.v.swings.forEach((s, i) => (s.arm.rotation.z = o.swingAngle(i)));
     this.v.searchlights.forEach((s, i) => {
       const [cx, cz] = o.searchlightCenter(i);
       const y = o.data.searchlights![i].y;

@@ -51,6 +51,30 @@ describe('obstacles', () => {
     expect(run(obs, standing, 4, [floor])).toContain('fan');
   });
 
+  it('steam vents blow, then stay quiet long enough to cross', () => {
+    const v = { x: 0, z: 0, size: 1.5, y: 0, period: 3, on: 0.4, offset: 0 };
+    const obs = new Obstacles({ vents: [v] });
+    expect(run(obs, makeBody([0, 0, 0]), 3.2, [floor])).toContain('steam');
+    // the quiet part (minus the warning) gives time to run across with room to spare
+    expect(v.period * (1 - v.on) - 0.6).toBeGreaterThan(((v.size + 0.7) / 6.5) * 3);
+  });
+
+  it('a laser beam catches Miko low, but Miko can run under it when it is high', () => {
+    const l = { from: [-2, 0] as [number, number], to: [2, 0] as [number, number], y: 0, low: 0.3, high: 2.05, period: 3.4 };
+    const obs = new Obstacles({ lasers: [l] });
+    expect(run(obs, makeBody([0, 0, 0]), 0.2, [floor])).toContain('laser');
+    const high = new Obstacles({ lasers: [{ ...l, low: 2.05 }] });
+    expect(run(high, makeBody([0, 0, 0]), 1, [floor])).not.toContain('laser');
+  });
+
+  it('a swinging sign hits the middle of the path but swings clear of it', () => {
+    const sw = { pivot: [0, 3, 0] as [number, number, number], length: 2.2, amplitude: 1.0, period: 3.2 };
+    const obs = new Obstacles({ swings: [sw] });
+    expect(run(obs, makeBody([0, 0, 0]), 3.2, [floor])).toContain('swing');
+    // at the far end of a swing the board is well away from the middle
+    expect(Math.sin(sw.amplitude) * sw.length).toBeGreaterThan(0.8 + 0.3 + 0.35);
+  });
+
   it('a searchlight spots Miko in its light', () => {
     const obs = new Obstacles({ searchlights: [{ from: [-2, 0], to: [2, 0], y: 0, radius: 1, period: 4 }] });
     const body = makeBody([0, 0, 0]);

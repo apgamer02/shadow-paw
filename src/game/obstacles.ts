@@ -4,6 +4,9 @@
 //  - Crumbles: old roof tiles that break a moment after Miko steps on them.
 //  - Spinners: big rooftop fans with a spinning blade to jump over.
 //  - Searchlights: Rat Gang lights sweeping the roof. Don't get caught in the light.
+//  - Steam vents: roof grates that puff hot steam every few seconds. Cross between puffs.
+//  - Laser tripwires: Rat Gang alarm beams that slide up and down. Run under or jump over.
+//  - Swinging signs: an old shop sign on a chain swinging across the path. Time your run.
 import type { Body, Box, Vec3 } from './physics';
 import { PHYS } from './physics';
 
@@ -54,7 +57,45 @@ export interface Searchlight {
   period: number;
 }
 
+export interface Vent {
+  x: number;
+  z: number;
+  size: number;
+  /** Roof height. */
+  y: number;
+  /** Seconds for one off-and-on cycle. */
+  period: number;
+  /** Part of the cycle (0..1) when steam is blowing. */
+  on: number;
+  /** Shift in seconds, so neighboring vents take turns. */
+  offset: number;
+}
+
+export interface Laser {
+  /** The two posts. */
+  from: [number, number];
+  to: [number, number];
+  /** Roof height. */
+  y: number;
+  /** Lowest and highest beam height above the roof. */
+  low: number;
+  high: number;
+  period: number;
+}
+
+export interface Swing {
+  /** Where the chain hangs from. */
+  pivot: Vec3;
+  length: number;
+  /** Swing angle either side, in radians. */
+  amplitude: number;
+  period: number;
+}
+
 export interface ObstacleData {
+  vents?: Vent[];
+  lasers?: Laser[];
+  swings?: Swing[];
   movers?: Mover[];
   bouncers?: Bouncer[];
   crumbles?: Crumble[];
@@ -62,7 +103,12 @@ export interface ObstacleData {
   searchlights?: Searchlight[];
 }
 
-export type ObstacleEvent = 'fan' | 'spotted';
+export type ObstacleEvent = 'fan' | 'spotted' | 'steam' | 'laser' | 'swing';
+
+/** Seconds of warning hiss before a vent blows. */
+export const VENT_WARN = 0.6;
+/** Size of the swinging sign board. */
+export const SIGN_SIZE: Vec3 = [1.6, 0.9, 0.16];
 
 /** A crumbling tile starts to shake after this long, and falls after CRUMBLE_FALL. */
 export const CRUMBLE_SHAKE = 0.25;
@@ -141,6 +187,34 @@ export class Obstacles {
     return this.time * this.data.spinners![i].speed;
   }
 
+  /** 0 = off, between 0 and 1 = warning, 1 = blowing steam. */
+  ventState(i: number): number {
+    const v = this.data.vents![i];
+    const t = (((this.time + v.offset) % v.period) + v.period) % v.period;
+    const onStart = v.period * (1 - v.on);
+    if (t >= onStart) return 1;
+    if (t >= onStart - VENT_WARN) return (t - (onStart - VENT_WARN)) / VENT_WARN * 0.99;
+    return 0;
+  }
+
+  /** Beam height above the roof. */
+  laserHeight(i: number): number {
+    const l = this.data.lasers![i];
+    return l.low + (l.high - l.low) * moverPhase(this.time, l.period);
+  }
+
+  /** The swinging sign's center. */
+  swingPoint(i: number): Vec3 {
+    const s = this.data.swings![i];
+    const a = Math.sin((2 * Math.PI * this.time) / s.period) * s.amplitude;
+    return [s.pivot[0] + Math.sin(a) * s.length, s.pivot[1] - Math.cos(a) * s.length, s.pivot[2]];
+  }
+
+  swingAngle(i: number): number {
+    const s = this.data.swings![i];
+    return Math.sin((2 * Math.PI * this.time) / s.period) * s.amplitude;
+  }
+
   searchlightCenter(i: number): [number, number] {
     const s = this.data.searchlights![i];
     const t = moverPhase(this.time, s.period);
@@ -203,6 +277,24 @@ export class Obstacles {
       const near = distToSegment(body.x, body.z, s.pivot[0], s.pivot[2], ex, ez) < 0.5;
       const bladeY = s.pivot[1] + BLADE_HEIGHT;
       if (near && body.y < bladeY + 0.2 && body.y + PHYS.height > bladeY - 0.2) events.push('fan');
+    });
+
+    // steam vents
+    (this.data.vents ?? []).forEach((v, i) => {
+      if (this.ventState(i) === 1 && Math.abs(body.x - v.x) < v.size / 2 + 0.1 && Math.abs(body.z - v.z) < v.size / 2 + 0.1 && body.y - v.y < 2.2 && body.y >= v.y - 0.1) events.push('steam');
+    });
+
+    // laser tripwires
+    (this.data.lasers ?? []).forEach((l, i) => {
+      const beam = l.y + this.laserHeight(i);
+      const near = distToSegment(body.x, body.z, l.from[0], l.from[1], l.to[0], l.to[1]) < 0.3;
+      if (near && beam > body.y + 0.1 && beam < body.y + PHYS.height - 0.25) events.push('laser');
+    });
+
+    // swinging signs
+    (this.data.swings ?? []).forEach((_, i) => {
+      const [sx, sy, sz] = this.swingPoint(i);
+      if (Math.abs(body.x - sx) < SIGN_SIZE[0] / 2 + 0.3 && Math.abs(body.z - sz) < 0.45 && body.y < sy + SIGN_SIZE[1] / 2 && body.y + PHYS.height > sy - SIGN_SIZE[1] / 2) events.push('swing');
     });
 
     // searchlights
