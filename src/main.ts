@@ -26,15 +26,14 @@ import {
 } from './game/mission-state';
 import { groundUnder, hasFallen, makeBody, PHYS, step, type Body } from './game/physics';
 import { saveResult } from './game/progress';
-import { PALETTE } from './game/style';
 import { buildWorld } from './game/world';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const mission = MISSIONS[0];
 const scene = new THREE.Scene();
-const { camera, render, adapt } = createRenderer($<HTMLCanvasElement>('game'), scene);
-const world = buildWorld(scene, mission);
+const { renderer, camera, render, adapt } = createRenderer($<HTMLCanvasElement>('game'), scene);
+const world = buildWorld(scene, mission, renderer);
 const miko = makeCat();
 scene.add(miko.root);
 const input = new Input($('stick'), $('knob'), $('btn-jump'), $('btn-swipe'));
@@ -52,7 +51,7 @@ $('btn-mute').onclick = () => ($('btn-mute').textContent = audio.toggleMute() ? 
 addEventListener('keydown', (e) => e.code === 'KeyM' && ($('btn-mute').textContent = audio.toggleMute() ? '🔇' : '🔊'));
 
 // A soft light that follows Miko so the player can always see the cat.
-const heroLight = new THREE.PointLight(0xbfd8ff, 9, 7);
+const heroLight = new THREE.PointLight(0xbfd8ff, 4, 6);
 scene.add(heroLight);
 
 // The glowing arc of Miko's paw swipe.
@@ -95,8 +94,6 @@ let time = 0;
 let accumulator = 0;
 let shownHowTo = false;
 const tipsShown = new Set<number>();
-const NIGHT = new THREE.Color(PALETTE.sky);
-const DAWN = new THREE.Color(PALETTE.dawn);
 
 // ---------- screens
 type ScreenId = 'menu' | 'howto' | 'hud' | 'end';
@@ -367,7 +364,7 @@ function frame(now: number) {
     const stretch = body.onGround ? 0 : Math.max(-0.15, Math.min(0.15, body.vy * 0.012));
     const sy2 = 1 - squash + stretch;
     miko.root.scale.set(1 / Math.sqrt(sy2), sy2, 1 / Math.sqrt(sy2));
-    world.sky.copy(NIGHT).lerp(DAWN, Math.pow(dawnProgress(state), 3) * 0.8);
+    world.setDawn(Math.pow(dawnProgress(state), 3) * 0.8);
   } else {
     miko.root.rotation.y = Math.sin(time * 0.5) * 0.6;
     animateCat(miko, time, 0, false);
@@ -430,6 +427,7 @@ function frame(now: number) {
 
   for (const c of world.coins) c.rotation.y += dt * 3;
   obsView.update(time);
+  world.update(time, dt);
   fx.update(dt);
   world.kitten.root.position.y = mission.goal[1] + Math.abs(Math.sin(time * 4)) * 0.15;
   animateCat(world.kitten, time, 0, false);
