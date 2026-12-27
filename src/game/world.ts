@@ -274,7 +274,7 @@ function makeClouds(scene: THREE.Scene): (time: number) => void {
 
 // ---------- roofs
 function addLandableEdges(scene: THREE.Scene, r: Roof, edgeMat: THREE.Material): void {
-  const y = r.top + 0.03;
+  const y = r.top + 0.035;
   const t = 0.07;
   sblock(scene, [r.w + 0.12, 0.05, t], edgeMat, [r.x, y, r.z + r.d / 2 + 0.03]);
   sblock(scene, [r.w + 0.12, 0.05, t], edgeMat, [r.x, y, r.z - r.d / 2 - 0.03]);
@@ -358,8 +358,8 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
   sun.position.set(6, 14, 8);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.02;
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.04;
   Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, far: 60 });
   scene.add(sun, sun.target);
 
@@ -381,8 +381,10 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
       for (const sx of [-1, 1]) sblock(scene, [0.05, 0.05, r.d], edgeMat, [r.x + sx * (r.w / 2 + 0.02), r.top + 0.02, r.z]);
       return;
     }
-    const height = r.top - STREET_Y;
-    staticMesh(scene, tiledBox(r.w, height, r.d, FACADE_TILE), pathWalls[i % pathWalls.length], [r.x, r.top - height / 2, r.z], false, true);
+    // the wall stops just under the roof surface, so the two never fight over the same spot (that caused flicker)
+    const wallTop = r.top - 0.18;
+    const height = wallTop - STREET_Y;
+    staticMesh(scene, tiledBox(r.w, height, r.d, FACADE_TILE), pathWalls[i % pathWalls.length], [r.x, wallTop - height / 2, r.z], false, true);
     staticMesh(scene, topTiledBox(r.w + 0.1, 0.2, r.d + 0.1, 2), roofMat, [r.x, r.top - 0.1, r.z], false, true);
     addLandableEdges(scene, r, edgeMat);
     addDecor(scene, r, rnd);
@@ -408,7 +410,7 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
     if (looksReachable(mission, x, z, w, d, top)) continue;
     const height = top - STREET_Y;
     staticMesh(scene, tiledBox(w, height, d, FACADE_TILE), bgWalls[placed % bgWalls.length], [x, top - height / 2, z], false, false);
-    if (!tall) staticMesh(scene, topTiledBox(w, 0.2, d, 2), roofMat, [x, top, z], false, false);
+    if (!tall) staticMesh(scene, topTiledBox(w + 0.1, 0.2, d + 0.1, 2), roofMat, [x, top + 0.1, z], false, false);
     if (tall && rnd() < 0.3) sblock(scene, [0.15, 0.15, 0.15], mat(PALETTE.danger, 3), [x, top + 0.2, z]);
     if (rnd() < 0.18) {
       const col = PALETTE.neon[placed % 3];
@@ -473,7 +475,6 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
   const update = (time: number) => {
     updateStreet(time);
     updateClouds(time);
-    edgeMat.emissiveIntensity = 1.15 + Math.sin(time * 2.5) * 0.3;
     beam.rotation.y = time * 0.3;
   };
 

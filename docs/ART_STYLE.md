@@ -5,7 +5,7 @@
 Chosen by the owner on 2026-12-27 ("Blocky + night glow"), upgraded the same day to look richer.
 
 ## The rules
-- **Characters and props are toy blocks with soft rounded edges** (`rblock()` and `smat()` in `src/game/style.ts`). Plain sharp boxes (`block()`) are for buildings, trims and small details.
+- **Characters are smooth cartoon figures** made of spheres, capsules, cones and tubes with soft velvety fur (`src/game/characters.ts`): big heads, big shiny eyes, round bodies. Check them up close with `npm run dev` and `/shadow-paw/preview.html`. Props use rounded toy blocks (`rblock()`), buildings use plain boxes.
 - **Buildings have real fronts:** brick, concrete or glass, with window frames, sills, floors and lit or dark windows, painted in code in `src/game/textures.ts`. Windows stay the same size on every building (`tiledBox()`).
 - **It is always night** until the sunrise at the end of a mission: a sky gradient with stars, a big moon with a halo, purple clouds, three layers of far skyline, and a street far below with street lights and moving car lights.
 - **Light comes from glowing things:** windows, neon signs, eyes, coins, the kitten's beam. Bloom makes them shine. Keep point lights few so phones stay smooth.
@@ -14,6 +14,9 @@ Chosen by the owner on 2026-12-27 ("Blocky + night glow"), upgraded the same day
   - Background buildings are never close to the path at a similar height: they are either far away, much taller (walls), or much lower. `looksReachable()` in `src/game/world.ts` enforces this.
   - Anything that looks solid on a roof must be solid (chimneys, water tanks). Flat details only otherwise.
 - **Colors come from `PALETTE`** in `src/game/style.ts`. Add new colors there, not inline.
-- **Miko:** dark gray cat, white muzzle, chest and paws, big yellow eyes that blink, whiskers, a red ninja headband and scarf that flutter, a silver paw badge.
-- **The Rat Gang:** gray rats with purple bandanas, glowing red eyes, big pink ears and whiskers.
+- **Miko:** dark blue-gray cat with a round head, cream cheeks, chest, paws and tail tip, big yellow eyes with highlights that blink, whiskers, a red ninja headband with a silver plate, a red scarf with a silver paw badge. The ribbon ends flutter.
+- **The Rat Gang:** chubby gray rats with a pointy snout, round ears, a purple bandana, glowing red eyes, whiskers and a long pink tail.
+- **No two surfaces at exactly the same height** (that makes them flicker). Leave a small gap.
 - **Danger is red** (`PALETTE.danger`): lookout rings, the fan blade tip, antenna lights.
+
+![Characters](characters.png)

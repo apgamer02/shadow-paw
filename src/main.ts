@@ -92,6 +92,11 @@ let body: Body = makeBody(mission.start);
 let safeUntil = 0;
 let time = 0;
 let accumulator = 0;
+/** Where Miko was one physics step ago, so drawing can blend smoothly between steps. */
+const prevPos = new THREE.Vector3();
+/** Where Miko is drawn this frame. */
+const drawPos = new THREE.Vector3();
+const shadowSnap = new THREE.Vector3();
 let shownHowTo = false;
 const tipsShown = new Set<number>();
 
@@ -311,6 +316,7 @@ function frame(now: number) {
     accumulator += dt;
     let first = true;
     while (accumulator >= PHYS.fixedStep) {
+      prevPos.set(body.x, body.y, body.z);
       simulate(state, { x: inp.x, z: inp.z, jump: inp.jump && first }, PHYS.fixedStep);
       first = false;
       accumulator -= PHYS.fixedStep;
@@ -369,8 +375,13 @@ function frame(now: number) {
     miko.root.rotation.y = Math.sin(time * 0.5) * 0.6;
     animateCat(miko, time, 0, false);
   }
-  miko.root.position.set(body.x, body.y, body.z);
-  heroLight.position.set(body.x, body.y + 2.5, body.z + 1.5);
+  // blend between the last two physics steps so movement looks even at any frame rate
+  const alpha = state && state.status === 'playing' ? Math.min(1, accumulator / PHYS.fixedStep) : 1;
+  if (prevPos.distanceToSquared(drawPos) > 4 || !state) prevPos.set(body.x, body.y, body.z);
+  drawPos.set(prevPos.x + (body.x - prevPos.x) * alpha, prevPos.y + (body.y - prevPos.y) * alpha, prevPos.z + (body.z - prevPos.z) * alpha);
+  if (Math.hypot(drawPos.x - body.x, drawPos.y - body.y, drawPos.z - body.z) > 1) drawPos.set(body.x, body.y, body.z);
+  miko.root.position.copy(drawPos);
+  heroLight.position.set(drawPos.x, drawPos.y + 2.5, drawPos.z + 1.5);
 
   // landing spot
   const ground = groundUnder(body.x, body.z, body.y, allBoxes());
@@ -437,11 +448,15 @@ function frame(now: number) {
   const k = 1 - Math.exp(-dt * 5);
   const fwdX = -Math.sin(yaw);
   const fwdZ = -Math.cos(yaw);
-  camTarget.lerp(tmp.set(body.x + fwdX * 1.5, body.y + 1, body.z + fwdZ * 1.5), k);
-  camera.position.lerp(tmp.set(body.x - fwdX * 8, body.y + 5, body.z - fwdZ * 8), k);
+  camTarget.lerp(tmp.set(drawPos.x + fwdX * 1.5, drawPos.y + 1, drawPos.z + fwdZ * 1.5), k);
+  camera.position.lerp(tmp.set(drawPos.x - fwdX * 8, drawPos.y + 5, drawPos.z - fwdZ * 8), k);
   camera.lookAt(camTarget);
-  world.sun.position.set(body.x + 6, body.y + 14, body.z + 8);
-  world.sun.target.position.set(body.x, body.y, body.z);
+  // move the shadow area in whole shadow-pixel steps, so shadow edges don't crawl
+  const texel = 32 / 2048;
+  shadowSnap.set(Math.round(body.x / texel) * texel, Math.round(body.y / texel) * texel, Math.round(body.z / texel) * texel);
+  shadowSnap.set(Math.round(shadowSnap.x / 2) * 2, Math.round(shadowSnap.y / 2) * 2, Math.round(shadowSnap.z / 2) * 2);
+  world.sun.position.set(shadowSnap.x + 6, shadowSnap.y + 14, shadowSnap.z + 8);
+  world.sun.target.position.copy(shadowSnap);
 
   render();
   requestAnimationFrame(frame);
