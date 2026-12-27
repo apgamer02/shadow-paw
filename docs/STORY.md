@@ -83,6 +83,14 @@ The player can switch mode at any time from the pause menu.
 6. **Cat-alog:** photos of animals and secret places.
 7. **Home base:** Sam's attic fills with trophies, map pieces and kittens' drawings.
 
+## Rat Gang lookouts (owner decision 2026-12-27)
+The player can either escape them or get rid of them:
+- **Escape:** sneak past while a lookout walks away.
+- **Get rid of them:** pounce on its head or use the **paw swipe**. The first hit makes it dizzy (spinning stars).
+  A second hit while dizzy chases it away: it runs home to the Rat Gang and is gone for the rest of the mission.
+- Bumping into a lookout that is not dizzy sends Miko back to the last checkpoint.
+- Nobody gets hurt. Chasing lookouts away is counted on the mission's end screen.
+
 ## Mission types
 Sneak, rescue, delivery, help the city, boss, race the sun.
 

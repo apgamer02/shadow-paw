@@ -2,7 +2,7 @@
 // If someone makes a gap too wide or a roof too high, this test fails.
 import { describe, expect, it } from 'vitest';
 import { MISSIONS } from '../src/data/levels';
-import { roofToBox, roofUnder } from '../src/data/levels/types';
+import { missionBoxes, roofUnder } from '../src/data/levels/types';
 import { hasFallen, makeBody, step } from '../src/game/physics';
 
 const DT = 1 / 60;
@@ -10,7 +10,7 @@ const DT = 1 / 60;
 describe('robot playthrough', () => {
   for (const m of MISSIONS) {
     it(`${m.id} can be finished by jumping roof to roof`, () => {
-      const boxes = m.roofs.map(roofToBox);
+      const boxes = missionBoxes(m.roofs);
       const body = makeBody(m.start);
       const targets = [...m.roofs.slice(1).map((r) => [r.x, r.top, r.z] as const), m.goal];
       for (const [tx, ty, tz] of targets) {

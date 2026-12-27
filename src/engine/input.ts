@@ -1,16 +1,23 @@
-// Keyboard (arrows / WASD + Space) and touch (left thumb stick + jump button).
+// Keyboard (arrows / WASD, Space to jump, F to swipe) and touch (left thumb stick, JUMP and SWIPE buttons).
 import type { MoveInput } from '../game/physics';
+
+export interface PlayerInput extends MoveInput {
+  /** True only on the frame the swipe button was pressed. */
+  attack: boolean;
+}
 
 export class Input {
   private keys = new Set<string>();
   private jumpQueued = false;
+  private attackQueued = false;
   private stick = { id: -1, ox: 0, oy: 0, x: 0, y: 0 };
   readonly touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
-  constructor(private stickEl: HTMLElement, private knobEl: HTMLElement, jumpBtn: HTMLElement) {
+  constructor(private stickEl: HTMLElement, private knobEl: HTMLElement, jumpBtn: HTMLElement, swipeBtn: HTMLElement) {
     addEventListener('keydown', (e) => {
       if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') e.preventDefault();
       if ((e.code === 'Space' || e.code === 'KeyJ') && !e.repeat) this.jumpQueued = true;
+      if ((e.code === 'KeyF' || e.code === 'KeyK') && !e.repeat) this.attackQueued = true;
       this.keys.add(e.code);
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -23,6 +30,12 @@ export class Input {
     };
     jumpBtn.addEventListener('touchstart', press, { passive: false });
     jumpBtn.addEventListener('mousedown', press);
+    const swipe = (e: Event) => {
+      e.preventDefault();
+      this.attackQueued = true;
+    };
+    swipeBtn.addEventListener('touchstart', swipe, { passive: false });
+    swipeBtn.addEventListener('mousedown', swipe);
 
     addEventListener(
       'touchstart',
@@ -66,7 +79,7 @@ export class Input {
     addEventListener('touchcancel', end);
   }
 
-  read(): MoveInput {
+  read(): PlayerInput {
     const k = (...codes: string[]) => codes.some((c) => this.keys.has(c));
     let x = (k('ArrowRight', 'KeyD') ? 1 : 0) - (k('ArrowLeft', 'KeyA') ? 1 : 0);
     let z = (k('ArrowDown', 'KeyS') ? 1 : 0) - (k('ArrowUp', 'KeyW') ? 1 : 0);
@@ -75,7 +88,9 @@ export class Input {
       z = this.stick.y;
     }
     const jump = this.jumpQueued;
+    const attack = this.attackQueued;
     this.jumpQueued = false;
-    return { x, z, jump };
+    this.attackQueued = false;
+    return { x, z, jump, attack };
   }
 }

@@ -38,6 +38,8 @@ export const PHYS = {
   gravity: -30,
   jumpSpeed: 11,
   radius: 0.35,
+  /** How tall Miko is, for bumping into things overhead. */
+  height: 1.7,
   /** Miko still lands when this close to the edge of a roof, so near-misses are forgiven. */
   ledgeGrace: 0.3,
   /** Below this height Miko has fallen off the rooftops. */
@@ -64,7 +66,7 @@ const insideXZ = (b: Box, x: number, z: number, margin: number): boolean =>
   x > b.min[0] - margin && x < b.max[0] + margin && z > b.min[2] - margin && z < b.max[2] + margin;
 
 function blocked(x: number, z: number, y: number, boxes: Box[]): boolean {
-  return boxes.some((b) => insideXZ(b, x, z, PHYS.ledgeGrace) && y < b.max[1] - 0.05 && y > b.min[1]);
+  return boxes.some((b) => insideXZ(b, x, z, PHYS.ledgeGrace) && y < b.max[1] - 0.05 && y + PHYS.height > b.min[1]);
 }
 
 /**
@@ -106,6 +108,15 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
   body.vy += PHYS.gravity * dt;
   let ny = body.y + body.vy * dt;
   let landed = false;
+  if (body.vy > 0) {
+    // bump your head on something above
+    for (const b of boxes) {
+      if (insideXZ(b, body.x, body.z, 0) && body.y + PHYS.height <= b.min[1] && ny + PHYS.height > b.min[1]) {
+        ny = b.min[1] - PHYS.height;
+        body.vy = 0;
+      }
+    }
+  }
   if (body.vy <= 0) {
     for (const b of boxes) {
       const top = b.max[1];

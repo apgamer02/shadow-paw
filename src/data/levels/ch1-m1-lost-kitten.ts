@@ -13,7 +13,7 @@ export const ch1LostKitten: Mission = {
   hint: 'Run toward the edge and press jump just before it. Watch your shadow to see where you will land.',
   tips: [
     { at: [0, -2.5], radius: 2, text: 'Press SPACE (or tap JUMP) near the edge to jump to the next roof!' },
-    { at: [-1, -11.5], radius: 2.5, text: '🐀 A Rat Gang lookout! Touching it sends you back. Jump on its head to make it dizzy!' },
+    { at: [-1, -11.5], radius: 2.5, text: '🐀 A Rat Gang lookout! Sneak past, or fight: pounce on its head or press F (SWIPE) to swipe. Hit it twice to chase it away!' },
     { at: [0, -31.5], radius: 2, text: 'Almost there! The kitten is under the blue light.' },
   ],
   start: [0, 0, 2],
@@ -35,6 +35,7 @@ export const ch1LostKitten: Mission = {
     [-3.5, 1.4, -26.5],
     [3.5, 1.4, -30.5],
     [0, 2.2, -37],
+    [4.2, 2.6, -31.6],
   ],
   guards: [
     { from: [-3.2, -14], to: [1.5, -14], speed: 1.6 },

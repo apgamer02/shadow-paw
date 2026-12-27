@@ -1,7 +1,7 @@
 // Builds the 3D world for a mission from its data.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { roofToBox, roofUnder, type Mission, type Roof } from '../data/levels/types';
+import { missionBoxes, roofProps, roofUnder, type Mission, type Roof } from '../data/levels/types';
 import type { Box } from './physics';
 import { makeCat, makeCoin, makeRat, type CatModel } from './characters';
 import { PALETTE, block, mat } from './style';
@@ -21,6 +21,10 @@ export interface GuardActor {
   stars: THREE.Group;
   /** A "!" shown when Miko is close. */
   alert: THREE.Sprite;
+  /** Chased away for the rest of the mission. */
+  gone: boolean;
+  /** Seconds into the "running home" animation. */
+  leaving: number;
 }
 
 export interface World {
@@ -125,19 +129,23 @@ function addWindows(set: WindowSet, rnd: () => number, cx: number, top: number, 
 }
 
 function addDecor(scene: THREE.Scene, roof: Roof, rnd: () => number): void {
+  for (const prop of roofProps(roof)) {
+    const [cx, cy, cz] = prop.center;
+    if (prop.kind === 'chimney') {
+      sblock(scene, prop.size, mat(PALETTE.ledge), prop.center, true);
+      sblock(scene, [prop.size[0] + 0.14, 0.14, prop.size[2] + 0.14], mat(PALETTE.roof), [cx, cy + prop.size[1] / 2 - 0.05, cz], true);
+    } else {
+      const legTop = cy - prop.size[1] / 2;
+      for (const [lx, lz] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]])
+        sblock(scene, [0.12, legTop - roof.top, 0.12], mat(0x6b5a4a), [cx + lx, roof.top + (legTop - roof.top) / 2, cz + lz], true);
+      sblock(scene, prop.size, mat(0x7a5a48), prop.center, true);
+      sblock(scene, [prop.size[0] + 0.2, 0.3, prop.size[2] + 0.2], mat(0x5a3f33), [cx, cy + prop.size[1] / 2 + 0.15, cz], true);
+    }
+  }
   for (const kind of roof.decor ?? []) {
     const x = roof.x - roof.w / 2 + 0.9;
     const z = roof.z - roof.d / 2 + 0.9;
-    if (kind === 'chimney') sblock(scene, [0.8, 1.2, 0.8], mat(PALETTE.ledge), [roof.x + roof.w / 2 - 0.8, roof.top + 0.6, z], true);
     if (kind === 'antenna') sblock(scene, [0.08, 2.2, 0.08], mat(0x8890b0), [x, roof.top + 1.1, z], true);
-    if (kind === 'waterTower') {
-      const g = new THREE.Group();
-      g.position.set(x + 0.4, roof.top, z + 0.4);
-      for (const [lx, lz] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) block(g, [0.12, 1.6, 0.12], mat(0x6b5a4a), [lx, 0.8, lz]);
-      block(g, [1.5, 1.4, 1.5], mat(0x7a5a48), [0, 2.3, 0]);
-      block(g, [1.7, 0.3, 1.7], mat(0x5a3f33), [0, 3.15, 0]);
-      scene.add(g);
-    }
     if (kind === 'neonSign') {
       const col = PALETTE.neon[Math.floor(rnd() * PALETTE.neon.length)];
       sblock(scene, [2.2, 0.6, 0.12], mat(col, 2), [roof.x, roof.top - 1.2, roof.z + roof.d / 2 + 0.1]);
@@ -180,7 +188,7 @@ export function buildWorld(scene: THREE.Scene, mission: Mission): World {
     const height = r.top + 30;
     sblock(scene, [r.w, height, r.d], mat(PALETTE.buildings[i % PALETTE.buildings.length]), [r.x, r.top - height / 2, r.z]);
     sblock(scene, [r.w + 0.2, 0.25, r.d + 0.2], mat(PALETTE.roof), [r.x, r.top - 0.1, r.z]).receiveShadow = true;
-    sblock(scene, [r.w + 0.2, 0.3, 0.25], mat(PALETTE.ledge), [r.x, r.top + 0.1, r.z + r.d / 2], true);
+    sblock(scene, [r.w + 0.2, 0.08, 0.25], mat(PALETTE.ledge), [r.x, r.top + 0.02, r.z + r.d / 2]);
     addWindows(windows, rnd, r.x, r.top, r.z, r.w, r.d, 8);
     addDecor(scene, r, rnd);
   });
@@ -248,6 +256,8 @@ export function buildWorld(scene: THREE.Scene, mission: Mission): World {
       dizzy: 0,
       stars,
       alert,
+      gone: false,
+      leaving: 0,
     };
   });
 
@@ -267,5 +277,5 @@ export function buildWorld(scene: THREE.Scene, mission: Mission): World {
   glow.position.set(mission.goal[0], mission.goal[1] + 1.5, mission.goal[2]);
   scene.add(glow);
 
-  return { boxes: mission.roofs.map(roofToBox), coins, guards, kitten, sky, sun };
+  return { boxes: missionBoxes(mission.roofs), coins, guards, kitten, sky, sun };
 }

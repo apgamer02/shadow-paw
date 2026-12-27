@@ -95,7 +95,7 @@ p { color: var(--dim); margin: 0 0 14px; }
   font-weight: 700;
 }
 
-#stick, #btn-jump { display: none; }
+#stick, #btn-jump, #btn-swipe { display: none; }
 .touch #stick {
   display: block;
   position: absolute;
@@ -156,3 +156,18 @@ kbd.wide { min-width: 90px; }
   font-weight: 800;
 }
 .touch .keys-hint { display: none; }
+
+.touch #btn-swipe {
+  display: block;
+  pointer-events: auto;
+  position: absolute;
+  right: calc(max(28px, env(safe-area-inset-right)) + 118px);
+  bottom: max(28px, env(safe-area-inset-bottom));
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.4);
+  background: rgba(34, 230, 255, 0.5);
+  color: #fff;
+  font: 900 16px system-ui, sans-serif;
+}

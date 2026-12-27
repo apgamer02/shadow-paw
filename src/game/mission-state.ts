@@ -14,6 +14,9 @@ export interface MissionState {
   totalTime: number;
   /** Index into mission.checkpoints of the last checkpoint reached. */
   checkpoint: number;
+  /** Rat Gang lookouts Miko chased away. */
+  chased: number;
+  totalLookouts: number;
   status: Status;
 }
 
@@ -28,6 +31,8 @@ export function startMission(mission: Mission, difficulty: Difficulty): MissionS
     timeLeft: rules.sunriseSeconds,
     totalTime: rules.sunriseSeconds,
     checkpoint: 0,
+    chased: 0,
+    totalLookouts: mission.guards.length,
     status: 'playing',
   };
 }
@@ -93,4 +98,20 @@ export function lookoutContact(dx: number, dy: number, dz: number, vy: number): 
   if (vy < 0 && dy > 0.4 && dy < 1.7 && flat < 1.0) return 'stomp';
   if (flat < 1.0 && Math.abs(dy) < 0.4) return 'caught';
   return null;
+}
+
+/** Paw swipe range: a lookout this close can be hit. It is longer than the catch range, so you can hit first. */
+export const SWIPE_RANGE = 1.7;
+
+/**
+ * Miko pounced on or swiped a lookout.
+ * The first hit makes it dizzy. A hit while it is dizzy chases it away for good (it runs home to the Rat Gang).
+ * @returns the new dizzy time, and whether it ran away
+ */
+export function hitLookout(s: MissionState, dizzy: number): { dizzy: number; chasedAway: boolean } {
+  if (dizzy > 0) {
+    s.chased = Math.min(s.totalLookouts, s.chased + 1);
+    return { dizzy: 0, chasedAway: true };
+  }
+  return { dizzy: DIFFICULTY[s.difficulty].dizzySeconds, chasedAway: false };
 }
