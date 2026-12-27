@@ -50,8 +50,8 @@ export const BOSS = {
   coolRate: 0.5,
   searchTime: 3.2,
   radius: 0.85,
-  /** How far his head sticks out in front of his body. */
-  headReach: 1.3,
+  /** How far his head (with jowls and nose) sticks out in front of his body. Matches the 3D model. */
+  headReach: 1.55,
   height: 1.6,
 };
 
@@ -111,8 +111,9 @@ export function createBoss(data: BossData, health: number): BossState {
 export function touchesCrate(x: number, z: number, dx: number, dz: number, crates: Crate[]): Crate | null {
   const points: [number, number, number][] = [
     [x, z, BOSS.radius * 0.9],
-    [x + dx * BOSS.headReach * 0.6, z + dz * BOSS.headReach * 0.6, 0.45],
-    [x + dx * BOSS.headReach, z + dz * BOSS.headReach, 0.3],
+    [x + dx * BOSS.headReach * 0.5, z + dz * BOSS.headReach * 0.5, 0.55],
+    [x + dx * BOSS.headReach * 0.8, z + dz * BOSS.headReach * 0.8, 0.45],
+    [x + dx * BOSS.headReach, z + dz * BOSS.headReach, 0.25],
   ];
   for (const c of crates)
     for (const [px, pz, r] of points) if (Math.abs(px - c.x) < c.size / 2 + r && Math.abs(pz - c.z) < c.size / 2 + r) return c;
@@ -129,6 +130,35 @@ export function canSee(b: BossState, mx: number, mz: number, crates: Crate[]): b
     if (crates.some((c) => Math.abs(px - c.x) < c.size / 2 && Math.abs(pz - c.z) < c.size / 2)) return false;
   }
   return true;
+}
+
+/**
+ * If any part of Brutus overlaps a crate (for example after he turned to look at Miko),
+ * slide him backwards, away from where he faces, until he is clear. His face never goes inside a crate.
+ */
+export function unstick(b: BossState, crates: Crate[]): void {
+  for (let i = 0; i < 40; i++) {
+    const c = touchesCrate(b.x, b.z, b.dirX, b.dirZ, crates);
+    if (!c) return;
+    // step back from the crate: mostly opposite his facing, plus a little straight away from the crate
+    let ax = b.x - c.x;
+    let az = b.z - c.z;
+    const al = Math.hypot(ax, az) || 1;
+    ax /= al;
+    az /= al;
+    const px = -b.dirX * 0.7 + ax * 0.3;
+    const pz = -b.dirZ * 0.7 + az * 0.3;
+    const nx = b.x + px * 0.06;
+    const nz = b.z + pz * 0.06;
+    if (!inArena(b, nx, nz, BOSS.radius)) {
+      // against the edge: turn away from the crate instead
+      b.dirX = ax;
+      b.dirZ = az;
+      continue;
+    }
+    b.x = nx;
+    b.z = nz;
+  }
 }
 
 function inArena(b: BossState, x: number, z: number, margin: number): boolean {
@@ -163,7 +193,12 @@ export function updateBoss(b: BossState, dt: number, miko: { x: number; y: numbe
   const ev: BossEvent[] = [];
   b.flash = Math.max(0, b.flash - dt);
   b.swatReady = Math.max(0, b.swatReady - dt);
-  if (b.phase === 'defeated') return ev;
+  if (b.phase === 'defeated') {
+    // a friend now: he turns to look at Miko (but never puts his face in a crate)
+    face(b, miko.x, miko.z);
+    unstick(b, crates);
+    return ev;
+  }
   const fast = speedMul * (b.furious ? 1.25 : 1);
 
   // knockback slide
@@ -298,6 +333,7 @@ export function updateBoss(b: BossState, dt: number, miko: { x: number; y: numbe
       break;
     }
   }
+  unstick(b, crates);
   return ev;
 }
 

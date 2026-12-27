@@ -59,6 +59,8 @@ const maxJumps = () => (powers.has('doubleJump') ? 2 : 1);
 let boss: BossState | null = null;
 const dog = mission.boss ? makeDog() : null;
 if (dog) scene.add(dog.root);
+const DOG_FUR = new THREE.Color(0x9a6a44);
+const DOG_ANGRY = new THREE.Color(0xc0281c);
 const dazeStars = new THREE.Group();
 for (let i = 0; i < 4; i++) {
   const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.14), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
@@ -330,7 +332,8 @@ function damageBoss(_s: MissionState, amount: number, pounce: boolean) {
     fx.puff(boss.x, boss.y, boss.z);
     shake = 0.6;
     const a = boss.data.arena;
-    toast('🏆 You beat Brutus! He gives up and drops the stolen Shadow Paw scroll. Grab it!', 4);
+    toast('🏆 You beat Brutus! He sits down, wags his tail and drops the stolen Shadow Paw scroll. Grab it!', 4);
+    pop('Woof! Friends? 💕', boss.x, boss.y + 2.6, boss.z, '#ffffff', true);
     scroll.position.set(a.x, a.top + 1.2, a.z);
     scroll.visible = scrollBeam.visible = true;
     scrollBeam.position.set(a.x, a.top + 6, a.z);
@@ -679,9 +682,11 @@ function frame(now: number) {
     if (ph !== 'defeated') dog.root.rotation.y = Math.atan2(boss.dirX, boss.dirZ);
     else dog.root.rotation.y = Math.atan2(body.x - boss.x, body.z - boss.z);
     const angry = ph === 'angry' || ph === 'charge' || (boss.furious && ph === 'prowl');
-    const rageGlow = ph === 'angry' || ph === 'charge' ? 1 : boss.rage * 0.6;
-    dog.coat.emissiveIntensity = (boss.flash > 0 ? 0.9 : 0) + rageGlow * 0.35;
-    dog.iris.emissiveIntensity = angry ? 3 : boss.rage * 1.5;
+    // his fur turns redder the angrier he gets; that is the only anger meter
+    const rageGlow = ph === 'defeated' ? 0 : ph === 'angry' || ph === 'charge' ? 1 : boss.rage * 0.75;
+    dog.coat.emissiveIntensity = (boss.flash > 0 ? 0.9 : 0) + rageGlow * (0.55 + (ph === 'angry' ? Math.sin(time * 18) * 0.15 : 0));
+    dog.coat.color.copy(DOG_FUR).lerp(DOG_ANGRY, rageGlow * 0.7);
+    dog.iris.emissiveIntensity = ph === 'defeated' ? 0 : angry ? 3 : boss.rage * 1.5;
     dog.iris.color.set(angry ? 0xff2020 : 0x2a1a10);
     const shakeAmt = ph === 'angry' ? 0.06 : 0;
     dog.body.position.set(Math.sin(time * 70) * shakeAmt, ph === 'tired' ? -0.08 + Math.sin(time * 10) * 0.04 : ph === 'angry' ? -0.12 : 0, 0);
@@ -689,13 +694,23 @@ function frame(now: number) {
     dog.head.rotation.z = ph === 'dazed' ? Math.sin(time * 9) * 0.35 : 0;
     dog.head.rotation.y = ph === 'searching' ? Math.sin(time * 2.5) * 0.6 : 0;
     dog.head.rotation.x = ph === 'searching' ? 0.35 : 0;
-    dog.brows.forEach((br) => (br.rotation.z = Math.PI / 2 + (br.userData.side as number) * (angry ? 0.85 : ph === 'dazed' || ph === 'tired' ? 0.1 : 0.45)));
+    dog.brows.forEach((br) => (br.rotation.z = Math.PI / 2 + (br.userData.side as number) * (ph === 'defeated' ? -0.35 : angry ? 0.85 : ph === 'dazed' || ph === 'tired' ? 0.1 : 0.45)));
     dog.ears.forEach((e) => (e.rotation.x = ph === 'charge' ? -0.9 : 0));
     dog.tongue.visible = ph === 'tired' || ph === 'defeated' || ph === 'dazed';
     const moving = ph === 'charge' ? 1 : ph === 'prowl' || ph === 'searching' ? 0.45 : 0;
     dog.legs.forEach((l, i) => (l.rotation.x = Math.sin(time * (ph === 'charge' ? 24 : 9)) * 0.6 * moving * (i % 3 === 0 ? 1 : -1)));
     if (ph === 'swat') dog.legs[1].rotation.x = -1.4;
     dog.tail.rotation.y = Math.sin(time * (ph === 'defeated' ? 18 : 4)) * (ph === 'defeated' ? 0.9 : 0.2);
+    if (ph === 'defeated') {
+      // a happy friend: sits down, head tilted, tongue out, tail wagging, hearts floating up
+      dog.body.rotation.x = -0.32;
+      dog.body.position.set(0, -0.18, -0.12);
+      dog.legs[2].rotation.x = dog.legs[3].rotation.x = -1.2;
+      dog.legs[0].rotation.x = dog.legs[1].rotation.x = 0.15;
+      dog.head.rotation.set(-0.15, 0, Math.sin(time * 1.5) * 0.18);
+      dog.ears.forEach((e) => (e.rotation.x = 0.3));
+      if (Math.random() < dt * 2.5) pop('💕', boss.x + (Math.random() - 0.5), boss.y + 2.2, boss.z, '#ff8fb8');
+    }
     if (ph === 'angry' && Math.random() < dt * 14) {
       const n = dog.head.localToWorld(dog.nose.clone());
       fx.puff(n.x, n.y - 0.5, n.z);
@@ -708,7 +723,6 @@ function frame(now: number) {
     } else dazeStars.visible = false;
     $('boss-fill').style.width = `${(boss.hp / boss.maxHp) * 100}%`;
     $('boss-hp').textContent = `${boss.hp} / ${boss.maxHp}`;
-    $('boss-rage').style.width = `${(ph === 'angry' || ph === 'charge' ? 1 : boss.rage) * 100}%`;
     const moods: Record<string, string> = {
       prowl: boss.furious ? '😡 FURIOUS! Stay near the crates' : '🐶 Prowling. Claw him with F!',
       angry: '😡 ANGRY! Hide behind a crate, or SHIFT+F to COUNTER!',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS, canSee, createBoss, hitBoss, touchesCrate, updateBoss, type BossData, type Crate } from '../src/game/boss';
+import { BOSS, canSee, createBoss, hitBoss, touchesCrate, unstick, updateBoss, type BossData, type Crate } from '../src/game/boss';
 import { MISSIONS } from '../src/data/levels';
 
 const DT = 1 / 120;
@@ -31,6 +31,31 @@ describe('Brutus the Guard Dog (cat vs dog)', () => {
     run(b, side, [crate], (x) => x.phase === 'charge');
     const ev = run(b, miko, [crate], (x) => x.phase === 'dazed', 3);
     expect(ev).toContain('crash');
+    expect(touchesCrate(b.x, b.z, b.dirX, b.dirZ, [crate])).toBeNull();
+  });
+
+  it('never ends up with his face inside a crate, whatever he does', () => {
+    const m = MISSIONS.find((x) => x.boss)!;
+    const crates = m.crates!;
+    // Miko runs around and between the crates for a long time; Brutus prowls, turns, charges, gets knocked back
+    const b = createBoss(m.boss!, 99);
+    for (let i = 0; i < 120 * 40; i++) {
+      const t = i / 120;
+      const miko = { x: Math.sin(t * 0.9) * 5.5, y: m.boss!.arena.top, z: m.boss!.arena.z + Math.cos(t * 0.6) * 4.5 };
+      updateBoss(b, DT, miko, crates);
+      if (i % 240 === 0) hitBoss(b, 1, miko.x, miko.z, i % 480 === 0);
+      expect(touchesCrate(b.x, b.z, b.dirX, b.dirZ, crates), `at ${t.toFixed(2)}s in phase ${b.phase}`).toBeNull();
+    }
+  });
+
+  it('backs away when he turns his face toward a crate', () => {
+    const b = createBoss(data, 10);
+    const crate: Crate = { x: 0, z: -1.5, size: 1.3 };
+    b.dirX = 0;
+    b.dirZ = 1;
+    b.x = 0;
+    b.z = -3.3;
+    unstick(b, [crate]);
     expect(touchesCrate(b.x, b.z, b.dirX, b.dirZ, [crate])).toBeNull();
   });
 

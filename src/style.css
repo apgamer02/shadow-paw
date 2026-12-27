@@ -212,8 +212,5 @@ kbd.wide { min-width: 90px; }
 
 #boss-hp { color: #ffe066; margin-left: 6px; }
 .boss-bar { height: 18px !important; }
-.rage-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; font-weight: 900; letter-spacing: 0.08em; color: #ffb0b0; text-shadow: 0 1px 3px #000; }
-.rage-bar { flex: 1; height: 7px; background: rgba(10, 12, 32, 0.8); border: 1px solid rgba(255, 80, 80, 0.6); }
-#boss-rage { height: 100%; width: 0; background: linear-gradient(90deg, #ff9a3c, #ff2020); }
 .pop { position: fixed; left: 0; top: 0; pointer-events: none; font: 900 26px system-ui, sans-serif; text-shadow: 0 2px 0 #000, 0 0 10px rgba(0,0,0,0.6); white-space: nowrap; z-index: 5; }
 .pop.big { font-size: 36px; }
