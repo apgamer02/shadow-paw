@@ -1,5 +1,6 @@
 // The shape of a mission. Missions are plain data, so new missions can be added without touching game code.
 import type { Box, Vec3 } from '../../game/physics';
+import type { ObstacleData } from '../../game/obstacles';
 
 export interface Roof {
   /** Center of the roof */
@@ -12,6 +13,8 @@ export interface Roof {
   top: number;
   /** Optional decorations on this roof */
   decor?: ('chimney' | 'waterTower' | 'antenna' | 'neonSign')[];
+  /** 'plank' is a narrow wooden board between roofs, not a building. */
+  kind?: 'building' | 'plank';
 }
 
 export interface Guard {
@@ -29,7 +32,16 @@ export interface Tip {
   text: string;
 }
 
-export interface Mission {
+/**
+ * The path a robot player follows in the tests, to prove the mission can be finished.
+ * - to: run (and jump at edges) to this point and land on it.
+ * - jumpAt: jump when this close to the point (for hopping onto something taller, like an awning).
+ * - bounce: this point is a bouncer; the step is done when Miko is launched.
+ * - ride: wait for moving platform number N, ride it to the far end.
+ */
+export type RouteStep = { to: Vec3; jumpAt?: number; bounce?: boolean } | { ride: number };
+
+export interface Mission extends ObstacleData {
   id: string;
   chapter: number;
   title: string;
@@ -50,11 +62,12 @@ export interface Mission {
   checkpoints: Vec3[];
   /** Where the lost kitten is waiting. Reaching it completes the mission. */
   goal: Vec3;
+  route: RouteStep[];
 }
 
 /** Every roof is a solid building from its top down to deep below the street. */
 export const roofToBox = (r: Roof): Box => ({
-  min: [r.x - r.w / 2, -40, r.z - r.d / 2],
+  min: [r.x - r.w / 2, r.kind === 'plank' ? r.top - 0.2 : -40, r.z - r.d / 2],
   max: [r.x + r.w / 2, r.top, r.z + r.d / 2],
 });
 

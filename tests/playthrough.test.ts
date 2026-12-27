@@ -1,41 +1,89 @@
-// A simple robot player runs every mission from start to goal using the real movement rules.
-// If someone makes a gap too wide or a roof too high, this test fails.
+// A simple robot player runs every mission along its route using the real movement and obstacle rules.
+// If someone makes a gap too wide, a roof too high, or an obstacle impossible, this test fails.
 import { describe, expect, it } from 'vitest';
 import { MISSIONS } from '../src/data/levels';
-import { missionBoxes, roofUnder } from '../src/data/levels/types';
-import { hasFallen, makeBody, step } from '../src/game/physics';
+import { missionBoxes } from '../src/data/levels/types';
+import { distToSegment, moverPhase, Obstacles } from '../src/game/obstacles';
+import { hasFallen, makeBody, step, type Box } from '../src/game/physics';
 
-const DT = 1 / 60;
+const DT = 1 / 120;
+const inside = (b: Box, x: number, z: number) => x >= b.min[0] && x <= b.max[0] && z >= b.min[2] && z <= b.max[2];
 
 describe('robot playthrough', () => {
   for (const m of MISSIONS) {
-    it(`${m.id} can be finished by jumping roof to roof`, () => {
-      const boxes = missionBoxes(m.roofs);
+    it(`${m.id} can be finished by following its route`, () => {
+      const statics = missionBoxes(m.roofs);
+      const obs = new Obstacles(m);
       const body = makeBody(m.start);
-      const targets = [...m.roofs.slice(1).map((r) => [r.x, r.top, r.z] as const), m.goal];
-      for (const [tx, ty, tz] of targets) {
-        const targetRoof = roofUnder(m.roofs, tx, tz);
-        let reached = false;
-        for (let f = 0; f < 60 * 20 && !reached; f++) {
+      const log: string[] = [];
+      let fanHits = 0;
+
+      const tick = (x: number, z: number, jump: boolean) => {
+        if (obs.update(DT, body).includes('fan')) fanHits++;
+        step(body, { x, z, jump }, DT, [...statics, ...obs.boxes()]);
+        expect(hasFallen(body), `fell; last steps: ${log.slice(-3).join(' | ')}`).toBe(false);
+      };
+
+      // Should the robot jump now while running toward (tx, tz)?
+      const wantsJump = (dirX: number, dirZ: number, tx: number, tz: number, jumpAt?: number) => {
+        if (!body.onGround || !body.ground) return false;
+        const dist = Math.hypot(tx - body.x, tz - body.z);
+        if (jumpAt !== undefined && dist < jumpAt) return true;
+        // a fan blade coming close
+        for (let i = 0; i < (m.spinners ?? []).length; i++) {
+          const s = m.spinners![i];
+          const a = obs.spinnerAngle(i);
+          if (Math.abs(body.y - s.pivot[1]) < 0.1 && distToSegment(body.x, body.z, s.pivot[0], s.pivot[2], s.pivot[0] + Math.cos(a) * s.length, s.pivot[2] + Math.sin(a) * s.length) < 1.3)
+            return true;
+        }
+        const g = body.ground;
+        if (inside(g, tx, tz)) return false;
+        const edgeX = dirX > 0 ? (g.max[0] - body.x) / dirX : dirX < 0 ? (g.min[0] - body.x) / dirX : Infinity;
+        const edgeZ = dirZ > 0 ? (g.max[2] - body.z) / dirZ : dirZ < 0 ? (g.min[2] - body.z) / dirZ : Infinity;
+        return Math.min(edgeX, edgeZ) < 0.35;
+      };
+
+      const runTo = (tx: number, ty: number, tz: number, opts: { jumpAt?: number; bounce?: boolean } = {}) => {
+        for (let f = 0; f < 120 * 20; f++) {
           const dx = tx - body.x;
           const dz = tz - body.z;
-          const len = Math.hypot(dx, dz) || 1;
-          const dirX = dx / len;
-          const dirZ = dz / len;
-          const here = roofUnder(m.roofs, body.x, body.z);
-          let jump = false;
-          if (body.onGround && here && here !== targetRoof) {
-            // distance to the edge of the current roof in the direction we run
-            const tX = dirX > 0 ? (here.x + here.w / 2 - body.x) / dirX : dirX < 0 ? (here.x - here.w / 2 - body.x) / dirX : Infinity;
-            const tZ = dirZ > 0 ? (here.z + here.d / 2 - body.z) / dirZ : dirZ < 0 ? (here.z - here.d / 2 - body.z) / dirZ : Infinity;
-            jump = Math.min(tX, tZ) < 0.4;
-          }
-          step(body, { x: dirX, z: dirZ, jump }, DT, boxes);
-          expect(hasFallen(body), `fell while heading to ${tx},${tz}`).toBe(false);
-          reached = body.onGround && roofUnder(m.roofs, body.x, body.z) === targetRoof && Math.abs(body.y - ty) < 0.01 && len < 1;
+          const len = Math.hypot(dx, dz);
+          if (opts.bounce && body.bounced) return;
+          if (!opts.bounce && body.onGround && len < 0.6 && Math.abs(body.y - ty) < 0.05) return;
+          const k = len > 0.05 ? Math.min(1, len / 0.3) / len : 0;
+          tick(dx * k, dz * k, wantsJump(dx / (len || 1), dz / (len || 1), tx, tz, opts.jumpAt));
         }
-        expect(reached, `could not reach ${tx},${tz}`).toBe(true);
+        throw new Error(`could not reach ${tx},${ty},${tz}; Miko is at ${body.x.toFixed(2)},${body.y.toFixed(2)},${body.z.toFixed(2)}`);
+      };
+
+      for (const s of m.route) {
+        log.push(JSON.stringify(s));
+        if ('ride' in s) {
+          const mv = m.movers![s.ride];
+          // wait for the platform at our end, step on, ride, step off
+          let f = 0;
+          while (moverPhase(obs.time, mv.period) > 0.03 && f++ < 120 * 20) tick(0, 0, false);
+          const box = obs.moverBoxes[s.ride];
+          for (f = 0; body.ground !== box && f < 120 * 3; f++) {
+            const c = obs.moverCenter(s.ride);
+            const dx = c[0] - body.x;
+            const dz = c[2] - body.z;
+            const len = Math.hypot(dx, dz) || 1;
+            tick(dx / len, dz / len, false);
+          }
+          expect(body.ground, 'could not step on the platform').toBe(box);
+          for (f = 0; moverPhase(obs.time, mv.period) < 0.97 && f < 120 * 20; f++) {
+            const c = obs.moverCenter(s.ride);
+            tick(Math.max(-1, Math.min(1, (c[0] - body.x) * 2)), Math.max(-1, Math.min(1, (c[2] - body.z) * 2)), false);
+          }
+        } else {
+          runTo(s.to[0], s.to[1], s.to[2], s);
+        }
       }
+      const [gx, gy, gz] = m.goal;
+      expect(Math.hypot(body.x - gx, body.z - gz)).toBeLessThan(1);
+      expect(body.y).toBeCloseTo(gy);
+      expect(fanHits, 'the robot should be able to jump over the fan').toBe(0);
     });
   }
 });

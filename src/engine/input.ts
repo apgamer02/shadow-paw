@@ -4,12 +4,18 @@ import type { MoveInput } from '../game/physics';
 export interface PlayerInput extends MoveInput {
   /** True only on the frame the swipe button was pressed. */
   attack: boolean;
+  /** How much to turn the camera this frame, in radians (from dragging). */
+  look: number;
+  /** -1, 0 or 1 while Q or E is held, to turn the camera. */
+  turn: number;
 }
 
 export class Input {
   private keys = new Set<string>();
   private jumpQueued = false;
   private attackQueued = false;
+  private lookAcc = 0;
+  private drag = { id: -1 as number | 'mouse', x: 0 };
   private stick = { id: -1, ox: 0, oy: 0, x: 0, y: 0 };
   readonly touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
@@ -21,6 +27,16 @@ export class Input {
       this.keys.add(e.code);
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
+
+    // look around: drag with the mouse anywhere on the game, or drag with the right thumb
+    const canvas = document.getElementById('game')!;
+    canvas.addEventListener('mousedown', (e) => (this.drag = { id: 'mouse', x: e.clientX }));
+    addEventListener('mousemove', (e) => {
+      if (this.drag.id !== 'mouse') return;
+      this.lookAcc -= (e.clientX - this.drag.x) * 0.006;
+      this.drag.x = e.clientX;
+    });
+    addEventListener('mouseup', () => this.drag.id === 'mouse' && (this.drag = { id: -1, x: 0 }));
     addEventListener('blur', () => this.keys.clear());
 
     if (this.touch) document.body.classList.add('touch');
@@ -41,7 +57,9 @@ export class Input {
       'touchstart',
       (e) => {
         for (const t of Array.from(e.changedTouches)) {
-          if (this.stick.id === -1 && t.clientX < innerWidth * 0.5 && !(t.target as HTMLElement).closest('button')) {
+          const onButton = !!(t.target as HTMLElement).closest('button');
+          if (this.drag.id === -1 && t.clientX >= innerWidth * 0.5 && !onButton) this.drag = { id: t.identifier, x: t.clientX };
+          if (this.stick.id === -1 && t.clientX < innerWidth * 0.5 && !onButton) {
             this.stick = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: 0, y: 0 };
             this.stickEl.style.left = `${t.clientX - 60}px`;
             this.stickEl.style.top = `${t.clientY - 60}px`;
@@ -55,6 +73,10 @@ export class Input {
       'touchmove',
       (e) => {
         for (const t of Array.from(e.changedTouches)) {
+          if (t.identifier === this.drag.id) {
+            this.lookAcc -= (t.clientX - this.drag.x) * 0.008;
+            this.drag.x = t.clientX;
+          }
           if (t.identifier !== this.stick.id) continue;
           const dx = t.clientX - this.stick.ox;
           const dy = t.clientY - this.stick.oy;
@@ -69,6 +91,7 @@ export class Input {
     );
     const end = (e: TouchEvent) => {
       for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier === this.drag.id) this.drag = { id: -1, x: 0 };
         if (t.identifier !== this.stick.id) continue;
         this.stick = { id: -1, ox: 0, oy: 0, x: 0, y: 0 };
         this.knobEl.style.transform = '';
@@ -89,8 +112,11 @@ export class Input {
     }
     const jump = this.jumpQueued;
     const attack = this.attackQueued;
+    const look = this.lookAcc;
     this.jumpQueued = false;
     this.attackQueued = false;
-    return { x, z, jump, attack };
+    this.lookAcc = 0;
+    const turn = (k('KeyE') ? 1 : 0) - (k('KeyQ') ? 1 : 0);
+    return { x, z, jump, attack, look, turn };
   }
 }

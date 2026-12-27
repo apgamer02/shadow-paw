@@ -185,6 +185,12 @@ export function buildWorld(scene: THREE.Scene, mission: Mission): World {
 
   // walkable rooftops
   mission.roofs.forEach((r, i) => {
+    if (r.kind === 'plank') {
+      const n = Math.max(2, Math.round(r.d / 0.6));
+      for (let k = 0; k < n; k++)
+        sblock(scene, [r.w, 0.16, r.d / n - 0.04], mat(k % 2 ? 0x9a6b45 : 0x8a5d3b), [r.x, r.top - 0.08, r.z - r.d / 2 + (k + 0.5) * (r.d / n)], true);
+      return;
+    }
     const height = r.top + 30;
     sblock(scene, [r.w, height, r.d], mat(PALETTE.buildings[i % PALETTE.buildings.length]), [r.x, r.top - height / 2, r.z]);
     sblock(scene, [r.w + 0.2, 0.25, r.d + 0.2], mat(PALETTE.roof), [r.x, r.top - 0.1, r.z]).receiveShadow = true;

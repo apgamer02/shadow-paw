@@ -4,6 +4,10 @@ import './style.css';
 import { MISSIONS } from './data/levels';
 import { createRenderer } from './engine/renderer';
 import { Input } from './engine/input';
+import { Audio } from './engine/audio';
+import { Effects } from './game/fx';
+import { CRUMBLE_SHAKE, Obstacles } from './game/obstacles';
+import { ObstacleView } from './game/obstacle-view';
 import { animateCat, makeCat } from './game/characters';
 import { DIFFICULTY, DIFFICULTY_ORDER, type Difficulty } from './game/difficulty';
 import {
@@ -34,6 +38,18 @@ const world = buildWorld(scene, mission);
 const miko = makeCat();
 scene.add(miko.root);
 const input = new Input($('stick'), $('knob'), $('btn-jump'), $('btn-swipe'));
+const obs = new Obstacles(mission);
+const obsView = new ObstacleView(scene, obs);
+const fx = new Effects(scene);
+const audio = new Audio();
+const allBoxes = () => [...world.boxes, ...obs.boxes()];
+/** Camera angle around Miko. 0 = behind, looking forward. */
+let yaw = 0;
+let squash = 0;
+const cracked = new Set<number>();
+$('btn-mute').textContent = audio.muted ? '🔇' : '🔊';
+$('btn-mute').onclick = () => ($('btn-mute').textContent = audio.toggleMute() ? '🔇' : '🔊');
+addEventListener('keydown', (e) => e.code === 'KeyM' && ($('btn-mute').textContent = audio.toggleMute() ? '🔇' : '🔊'));
 
 // A soft light that follows Miko so the player can always see the cat.
 const heroLight = new THREE.PointLight(0xbfd8ff, 9, 7);
@@ -135,6 +151,10 @@ function updateHud(s: MissionState) {
 }
 
 function begin(d: Difficulty) {
+  audio.unlock();
+  obs.reset();
+  cracked.clear();
+  yaw = 0;
   state = startMission(mission, d);
   world.coins.forEach((c) => (c.visible = true));
   for (const g of world.guards) {
@@ -179,7 +199,10 @@ $('to-menu').onclick = () => {
 function hit(s: MissionState, g: (typeof world.guards)[number]) {
   const r = hitLookout(s, g.dizzy);
   g.dizzy = r.dizzy;
+  audio.play(r.chasedAway ? 'shoo' : 'bonk');
+  fx.sparkle(g.mesh.position.x, g.mesh.position.y + 1.2, g.mesh.position.z, 0xffe066);
   if (r.chasedAway) {
+    fx.puff(g.mesh.position.x, g.mesh.position.y, g.mesh.position.z);
     g.gone = true;
     g.leaving = 0.001;
     toast('🐀💨 Shoo! The lookout ran home to the Rat Gang!', 2.5);
@@ -189,10 +212,43 @@ function hit(s: MissionState, g: (typeof world.guards)[number]) {
 }
 
 // ---------- one physics step
+function hurt(s: MissionState, text: string) {
+  loseHeart(s);
+  audio.play('hurt');
+  if (s.status === 'playing') toast(text);
+  respawn();
+}
+
 function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean }, dt: number) {
-  step(body, inp, dt, world.boxes);
+  const events = obs.update(dt, body);
+  const jumpsBefore = body.jumpsUsed;
+  step(body, inp, dt, allBoxes());
+  if (body.bounced) {
+    audio.play('bounce');
+    fx.dust(body.x, body.y, body.z, 10);
+    squash = -0.35;
+  } else if (body.jumpsUsed > jumpsBefore) {
+    audio.play('jump');
+    fx.dust(body.x, body.y, body.z, 5);
+    squash = -0.25;
+  }
+  if (body.landedSpeed > 3) {
+    audio.play('land');
+    fx.dust(body.x, body.y, body.z, Math.min(12, Math.round(body.landedSpeed)));
+    squash = Math.min(0.35, body.landedSpeed * 0.03);
+  }
+  obs.crumbles.forEach((c, i) => {
+    if (c.stood > CRUMBLE_SHAKE && !cracked.has(i)) {
+      cracked.add(i);
+      audio.play('crack');
+    }
+    if (c.stood === 0) cracked.delete(i);
+  });
+  if (time > safeUntil && events.includes('fan')) return hurt(s, '🌀 Whoosh! The fan blade knocked Miko back. Jump over it as it swings around!');
+  if (time > safeUntil && events.includes('spotted')) return hurt(s, '🔦 The searchlight spotted you! Wait for the light to move away, then run.');
   if (hasFallen(body)) {
     loseHeart(s);
+    audio.play('hurt');
     if (s.status === 'playing') toast('Whoops! Miko fell. Back to the last checkpoint. Watch your shadow when you jump!');
     respawn();
     return;
@@ -220,10 +276,7 @@ function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean },
       body.vy = PHYS.jumpSpeed * 0.8;
       hit(s, g);
     } else if (contact === 'caught' && time > safeUntil) {
-      loseHeart(s);
-      if (s.status === 'playing') toast('👀 The lookout caught you! Back to the checkpoint. Try jumping on its head!');
-      respawn();
-      return;
+      return hurt(s, '👀 The lookout caught you! Back to the checkpoint. Pounce on its head or swipe it first!');
     }
   }
 }
@@ -241,9 +294,18 @@ function frame(now: number) {
 
   if (state && state.status === 'playing') {
     const inp = input.read();
+    yaw += inp.look - inp.turn * 2.2 * dt;
+    // move relative to where the camera looks
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    const mx = inp.x * cy + inp.z * sy;
+    const mz = -inp.x * sy + inp.z * cy;
+    inp.x = mx;
+    inp.z = mz;
     if (inp.attack && time >= swipeReadyAt) {
       swipeReadyAt = time + 0.45;
       swipeTime = time;
+      audio.play('swipe');
       for (const g of world.guards) {
         const p = g.mesh.position;
         if (!g.gone && Math.hypot(body.x - p.x, body.z - p.z) < SWIPE_RANGE && Math.abs(body.y - p.y) < 1.2) hit(state, g);
@@ -262,11 +324,15 @@ function frame(now: number) {
       if (c.visible && Math.hypot(body.x - c.position.x, body.y + 0.6 - c.position.y, body.z - c.position.z) < 1.0) {
         c.visible = false;
         collectCoin(state);
+        audio.play('coin');
+        fx.sparkle(c.position.x, c.position.y, c.position.z);
       }
     }
     mission.checkpoints.forEach(([x, y, z], i) => {
       if (state && i > state.checkpoint && Math.hypot(body.x - x, body.z - z) < 1.8 && Math.abs(body.y - y) < 0.5) {
         reachCheckpoint(state, i);
+        audio.play('checkpoint');
+        fx.sparkle(x, y + 0.5, z, 0x9fe8ff);
         toast('🚩 Checkpoint! If you get caught, you come back here.');
       }
     });
@@ -281,7 +347,10 @@ function frame(now: number) {
 
     tick(state, dt);
     updateHud(state);
-    if (state.status !== 'playing') finish(state);
+    if (state.status !== 'playing') {
+      if (state.status === 'won') audio.play('win');
+      finish(state);
+    }
 
     // Miko's model follows the body
     const moving = Math.hypot(body.vx, body.vz);
@@ -293,6 +362,11 @@ function frame(now: number) {
     }
     miko.root.visible = time > safeUntil || Math.floor(time * 10) % 2 === 0;
     animateCat(miko, time, Math.min(1, moving / PHYS.speed), !body.onGround);
+    // squash when landing, stretch when jumping
+    squash *= Math.exp(-dt * 10);
+    const stretch = body.onGround ? 0 : Math.max(-0.15, Math.min(0.15, body.vy * 0.012));
+    const sy2 = 1 - squash + stretch;
+    miko.root.scale.set(1 / Math.sqrt(sy2), sy2, 1 / Math.sqrt(sy2));
     world.sky.copy(NIGHT).lerp(DAWN, Math.pow(dawnProgress(state), 3) * 0.8);
   } else {
     miko.root.rotation.y = Math.sin(time * 0.5) * 0.6;
@@ -302,7 +376,7 @@ function frame(now: number) {
   heroLight.position.set(body.x, body.y + 2.5, body.z + 1.5);
 
   // landing spot
-  const ground = groundUnder(body.x, body.z, body.y, world.boxes);
+  const ground = groundUnder(body.x, body.z, body.y, allBoxes());
   landSpot.visible = ground !== null;
   if (ground !== null) {
     landSpot.position.set(body.x, ground + 0.02, body.z);
@@ -355,14 +429,18 @@ function frame(now: number) {
   }
 
   for (const c of world.coins) c.rotation.y += dt * 3;
+  obsView.update(time);
+  fx.update(dt);
   world.kitten.root.position.y = mission.goal[1] + Math.abs(Math.sin(time * 4)) * 0.15;
   animateCat(world.kitten, time, 0, false);
   if (toastTimer > 0 && (toastTimer -= dt) <= 0) $('toast').hidden = true;
 
   // camera follows smoothly from behind and above
   const k = 1 - Math.exp(-dt * 5);
-  camTarget.lerp(tmp.set(body.x, body.y + 1, body.z - 1.5), k);
-  camera.position.lerp(tmp.set(body.x, body.y + 5, body.z + 8), k);
+  const fwdX = -Math.sin(yaw);
+  const fwdZ = -Math.cos(yaw);
+  camTarget.lerp(tmp.set(body.x + fwdX * 1.5, body.y + 1, body.z + fwdZ * 1.5), k);
+  camera.position.lerp(tmp.set(body.x - fwdX * 8, body.y + 5, body.z - fwdZ * 8), k);
   camera.lookAt(camTarget);
   world.sun.position.set(body.x + 6, body.y + 14, body.z + 8);
   world.sun.target.position.set(body.x, body.y, body.z);
@@ -381,6 +459,7 @@ requestAnimationFrame(frame);
   get body() {
     return body;
   },
+  obstacleZ: () => obs.moverBoxes[0]?.max[2] ?? null,
   get lookouts() {
     return world.guards.map((g) => ({ x: g.mesh.position.x, y: g.mesh.position.y, z: g.mesh.position.z, dizzy: g.dizzy, gone: g.gone }));
   },

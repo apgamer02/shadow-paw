@@ -16,9 +16,9 @@ export interface DifficultyRules {
 }
 
 export const DIFFICULTY: Record<Difficulty, DifficultyRules> = {
-  easy: { label: 'Easy', hearts: 6, sunriseSeconds: 240, guardSpeed: 0.7, hints: true, dizzySeconds: 6 },
-  medium: { label: 'Medium', hearts: 4, sunriseSeconds: 150, guardSpeed: 1, hints: true, dizzySeconds: 4 },
-  hard: { label: 'Hard', hearts: 3, sunriseSeconds: 90, guardSpeed: 1.35, hints: false, dizzySeconds: 2.5 },
+  easy: { label: 'Easy', hearts: 6, sunriseSeconds: 300, guardSpeed: 0.7, hints: true, dizzySeconds: 6 },
+  medium: { label: 'Medium', hearts: 4, sunriseSeconds: 210, guardSpeed: 1, hints: true, dizzySeconds: 4 },
+  hard: { label: 'Hard', hearts: 3, sunriseSeconds: 150, guardSpeed: 1.35, hints: false, dizzySeconds: 2.5 },
 };
 
 export const DIFFICULTY_ORDER: Difficulty[] = ['easy', 'medium', 'hard'];
