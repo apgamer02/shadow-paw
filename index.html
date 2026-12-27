@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#070b1e" />
+    <meta name="description" content="Shadow Paw: Miko's Night Mission. A 3D ninja cat adventure across the rooftops at night." />
+    <link rel="icon" href="/shadow-paw/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/shadow-paw/icons/icon-192.png" />
+    <title>Shadow Paw: Miko's Night Mission</title>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <section id="menu" class="screen">
+      <div class="panel">
+        <h1>Shadow Paw</h1>
+        <p class="sub">Miko's Night Mission</p>
+        <h2 id="mission-title"></h2>
+        <p id="mission-intro"></p>
+        <p class="label">Choose how hard:</p>
+        <div id="difficulty" class="row"></div>
+        <p class="keys">Move: arrow keys or WASD · Jump: Space · On a phone: drag the left side to move, tap JUMP</p>
+      </div>
+    </section>
+
+    <section id="hud" hidden>
+      <div class="hud-top">
+        <span id="hearts"></span>
+        <span id="coins"></span>
+      </div>
+      <div class="sun">
+        <div id="sun-bar"></div>
+        <span id="sun-label"></span>
+      </div>
+      <p id="toast" hidden></p>
+      <div id="stick"><div id="knob"></div></div>
+      <button id="btn-jump" aria-label="Jump">JUMP</button>
+    </section>
+
+    <section id="end" class="screen" hidden>
+      <div class="panel">
+        <h2 id="end-title"></h2>
+        <p id="end-text"></p>
+        <div class="row">
+          <button id="again" class="btn">Play again</button>
+          <button id="to-menu" class="btn ghost">Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

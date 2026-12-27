@@ -1,0 +1,79 @@
+// The rules of a mission: hearts, coins, the sunrise timer, winning and losing. No graphics code here.
+import type { Mission } from '../data/levels/types';
+import { DIFFICULTY, type Difficulty } from './difficulty';
+
+export type Status = 'playing' | 'won' | 'out-of-hearts' | 'sunrise';
+
+export interface MissionState {
+  difficulty: Difficulty;
+  hearts: number;
+  maxHearts: number;
+  coins: number;
+  totalCoins: number;
+  timeLeft: number;
+  totalTime: number;
+  /** Index into mission.checkpoints of the last checkpoint reached. */
+  checkpoint: number;
+  status: Status;
+}
+
+export function startMission(mission: Mission, difficulty: Difficulty): MissionState {
+  const rules = DIFFICULTY[difficulty];
+  return {
+    difficulty,
+    hearts: rules.hearts,
+    maxHearts: rules.hearts,
+    coins: 0,
+    totalCoins: mission.coins.length,
+    timeLeft: rules.sunriseSeconds,
+    totalTime: rules.sunriseSeconds,
+    checkpoint: 0,
+    status: 'playing',
+  };
+}
+
+export function tick(s: MissionState, dt: number): void {
+  if (s.status !== 'playing') return;
+  s.timeLeft = Math.max(0, s.timeLeft - dt);
+  if (s.timeLeft === 0) s.status = 'sunrise';
+}
+
+/** A lookout saw Miko, or Miko fell. Lose one heart. */
+export function loseHeart(s: MissionState): void {
+  if (s.status !== 'playing') return;
+  s.hearts = Math.max(0, s.hearts - 1);
+  if (s.hearts === 0) s.status = 'out-of-hearts';
+}
+
+export function collectCoin(s: MissionState): void {
+  s.coins = Math.min(s.totalCoins, s.coins + 1);
+}
+
+export function reachCheckpoint(s: MissionState, index: number): void {
+  if (index > s.checkpoint) s.checkpoint = index;
+}
+
+export function win(s: MissionState): void {
+  if (s.status === 'playing') s.status = 'won';
+}
+
+/** 0 at the start of the night, 1 when the sun comes up. Used to color the sky. */
+export const dawnProgress = (s: MissionState): number => 1 - s.timeLeft / s.totalTime;
+
+/**
+ * Move a lookout along its patrol line. t goes 0 -> 1 -> 0 and so on.
+ * @param length length of the patrol line in world units
+ */
+export function patrol(t: number, dir: 1 | -1, speed: number, length: number, dt: number): { t: number; dir: 1 | -1 } {
+  if (length <= 0) return { t: 0, dir };
+  let nt = t + (dir * speed * dt) / length;
+  let nd = dir;
+  if (nt >= 1) {
+    nt = 2 - nt;
+    nd = -1;
+  } else if (nt <= 0) {
+    nt = -nt;
+    nd = 1;
+  }
+  return { t: Math.min(1, Math.max(0, nt)), dir: nd };
+}

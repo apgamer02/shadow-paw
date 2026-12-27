@@ -1,0 +1,81 @@
+// Keyboard (arrows / WASD + Space) and touch (left thumb stick + jump button).
+import type { MoveInput } from '../game/physics';
+
+export class Input {
+  private keys = new Set<string>();
+  private jumpQueued = false;
+  private stick = { id: -1, ox: 0, oy: 0, x: 0, y: 0 };
+  readonly touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+
+  constructor(private stickEl: HTMLElement, private knobEl: HTMLElement, jumpBtn: HTMLElement) {
+    addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') e.preventDefault();
+      if ((e.code === 'Space' || e.code === 'KeyJ') && !e.repeat) this.jumpQueued = true;
+      this.keys.add(e.code);
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('blur', () => this.keys.clear());
+
+    if (this.touch) document.body.classList.add('touch');
+    const press = (e: Event) => {
+      e.preventDefault();
+      this.jumpQueued = true;
+    };
+    jumpBtn.addEventListener('touchstart', press, { passive: false });
+    jumpBtn.addEventListener('mousedown', press);
+
+    addEventListener(
+      'touchstart',
+      (e) => {
+        for (const t of Array.from(e.changedTouches)) {
+          if (this.stick.id === -1 && t.clientX < innerWidth * 0.5 && !(t.target as HTMLElement).closest('button')) {
+            this.stick = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: 0, y: 0 };
+            this.stickEl.style.left = `${t.clientX - 60}px`;
+            this.stickEl.style.top = `${t.clientY - 60}px`;
+            this.stickEl.classList.add('on');
+          }
+        }
+      },
+      { passive: true },
+    );
+    addEventListener(
+      'touchmove',
+      (e) => {
+        for (const t of Array.from(e.changedTouches)) {
+          if (t.identifier !== this.stick.id) continue;
+          const dx = t.clientX - this.stick.ox;
+          const dy = t.clientY - this.stick.oy;
+          const len = Math.hypot(dx, dy);
+          const k = len > 50 ? 50 / len : 1;
+          this.stick.x = (dx * k) / 50;
+          this.stick.y = (dy * k) / 50;
+          this.knobEl.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+        }
+      },
+      { passive: true },
+    );
+    const end = (e: TouchEvent) => {
+      for (const t of Array.from(e.changedTouches)) {
+        if (t.identifier !== this.stick.id) continue;
+        this.stick = { id: -1, ox: 0, oy: 0, x: 0, y: 0 };
+        this.knobEl.style.transform = '';
+        this.stickEl.classList.remove('on');
+      }
+    };
+    addEventListener('touchend', end);
+    addEventListener('touchcancel', end);
+  }
+
+  read(): MoveInput {
+    const k = (...codes: string[]) => codes.some((c) => this.keys.has(c));
+    let x = (k('ArrowRight', 'KeyD') ? 1 : 0) - (k('ArrowLeft', 'KeyA') ? 1 : 0);
+    let z = (k('ArrowDown', 'KeyS') ? 1 : 0) - (k('ArrowUp', 'KeyW') ? 1 : 0);
+    if (this.stick.id !== -1) {
+      x = this.stick.x;
+      z = this.stick.y;
+    }
+    const jump = this.jumpQueued;
+    this.jumpQueued = false;
+    return { x, z, jump };
+  }
+}

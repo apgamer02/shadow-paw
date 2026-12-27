@@ -1,0 +1,25 @@
+# Roadmap
+
+Work top to bottom. Each line is about one pull request. Items marked (major) need the owner's review.
+
+## Done
+- [x] Chapter 1, Mission 1 "The Lost Kitten": run, jump, coins, Rat Gang lookouts, checkpoints, sunrise timer, Easy/Medium/Hard, touch controls, offline play.
+
+## Next: finish Chapter 1 (The Rooftops)
+- [ ] Hide in shadows: dark zones where lookouts cannot see Miko (sneaking).
+- [ ] Lookouts with a short vision cone instead of only a danger ring.
+- [ ] Grandma Owl character on the first roof who gives the hint in a speech bubble.
+- [ ] Mission 2: rescue three kittens across a wider set of roofs.
+- [ ] Boss 1: Brutus the Guard Dog. Beat him by tricking him into bumping into things. Wins Double Jump. (major: new boss)
+- [ ] Double Jump power (physics already supports `maxJumps = 2`).
+- [ ] Boss 2: Squeaks the Rat Scout on the water tower, needs Double Jump. Wins Wall Run. (major: new boss)
+- [ ] Mission select screen showing finished missions and best coins (data is already saved by `progress.ts`).
+- [ ] Sound effects and music made in code or with free-to-use (CC0) sounds bundled in the repo.
+
+## Later
+- [ ] Chapters 2 to 5 from `docs/STORY.md`, two bosses each, following the power chain.
+- [ ] Belts, skill paths (Shadow, Wind, Heart), gadget workshop, Friends book, Cat-alog photos, attic hideout.
+- [ ] Free play mode: explore the whole city.
+- [ ] Graphics quality setting (Low for older phones).
+- [ ] App store builds with Capacitor (Android and iOS). (major)
+- [ ] Multiplayer (stretch goal). (major)

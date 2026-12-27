@@ -1,0 +1,97 @@
+# Ninja Cat: Shadow Paw (working title)
+
+## Decisions so far
+- New game, built fresh, hosted free on GitHub Pages.
+- 3D (owner chose on 2026-12-27). Engine to be picked for 3D (Three.js or Babylon.js), wrapped with Capacitor for app stores, works offline.
+- Mostly single player: story missions plus free play. Multiplayer is a stretch goal.
+- Anyone with the link can play. Kid-safe: no ads, no chat, no data collection.
+- Agents may make small changes on their own; major changes are reviewed with the owner first.
+- Story v3 agreed in principle 2026-12-27: brother twist kept, revealed AFTER the final boss fight.
+- Easy, Medium and Hard modes.
+- Art style: "Blocky + night glow" (owner chose option 5 on 2026-12-27). Chunky block shapes, dark night city,
+  glowing windows, neon signs and soft bloom. Reference image: docs/style-reference.png. Engine: Three.js
+  (see docs/ART_STYLE.md).
+- Two big bosses per chapter, linked in a power chain (see below). Owner confirmed 2 per chapter (10 total) on 2026-12-27.
+
+## The story
+
+### Who is Miko?
+Miko is a house cat who lives with a kid named Sam. Years ago Sam found Miko as a tiny kitten
+alone on a rooftop in a storm, wearing a little red scarf with a silver paw symbol on it.
+
+### The secret
+Grandma Owl recognises the scarf. It belongs to the **Shadow Paw Clan**, secret ninja cats who protected
+the city's animals for hundreds of years and vanished in one night ten years ago. Miko is the last kitten
+of the clan. Grandma Owl trains Miko.
+
+### The problem
+A masked cat called **Shade** leads the Rat Gang and is collecting the five **Clan Stones**. With all five,
+Shade can wake the **Moon Lantern** on the clock tower and trap the city in **endless night**.
+
+### The twist (revealed only after the final boss fight)
+Shade is **Kuro, Miko's big brother**. He was left behind the night the clan vanished and grew up alone and angry.
+Chapters 3 and 4 drop small clues (Shade knows clan moves; a torn red scarf thread at the Rat Ship).
+
+### The ending
+1. Miko barely beats Shade in the final fight using every power. Shade's mask falls off.
+2. Both see the same red scarf and silver paw. They realise they are brothers.
+3. Kuro is still angry ("Nobody came for me!") and runs to wake the Moon Lantern alone.
+4. Miko does not fight again. Every friend from the Friends book arrives: rescued kittens, Brutus, Chef Raccoon,
+   Pigeon, the otters, Grandma Owl. They show Kuro he can have friends too.
+5. Kuro lets go of the Moon Lantern. The brothers set off to find what happened to the clan (sequel hook).
+
+### The secret-identity rule
+Sam must never find out Miko is a ninja. Every mission ends before sunrise.
+
+## The power chain
+Each chapter has two bosses. You need the power from the boss before to (barely) beat the next one,
+and the new power opens the path through the next chapter's problems.
+Bosses are never hurt: they get dizzy, give up, and some become friends later.
+
+| Ch | Place | Problem in the way | Boss | Beat it by using | Power you win |
+|---|---|---|---|---|---|
+| 1 | Rooftops | Learn the basics | Brutus the Guard Dog | Sneaking, make him bump into things | Double Jump |
+| 1 | Rooftops | Water tower too high | Squeaks the Rat Scout | Double Jump | Wall Run |
+| 2 | Night Market | Tall walls between stalls | The Cheese Twins | Wall Run | Grappling Yarn |
+| 2 | Night Market | | Big Cheese in his cheese robot | Grappling Yarn to pull out its gears | Glide Cape |
+| 3 | Harbour and River | Wide gaps over water | Captain Gull the seagull | Glide Cape chase in the sky | Splash Dash (run on water) |
+| 3 | Harbour and River | | The Rat Ship | Splash Dash to reach and climb the ship | Cat-Sense (see hidden things) |
+| 4 | Old Town and Dojo | Hidden doors and traps | The Stone Guardian | Cat-Sense to find its glowing weak spots | Shadow Dash |
+| 4 | Old Town and Dojo | | Shade's Shadow Clones | Shadow Dash through the fakes to find the real one | Moon Paw (final clan power) |
+| 5 | Clock Tower | A giant tower full of moving gears | The Gear Keeper | Every power so far | none |
+| 5 | Clock Tower top | | **Shade (final boss)** | Every power, three rounds | The truth, then the ending |
+
+Brutus and Captain Gull later join the Friends book and help in the ending.
+
+## Easy, Medium and Hard
+| | Easy | Medium | Hard |
+|---|---|---|---|
+| Hearts | 6 | 4 | 3 |
+| Bosses | Slower, show where they will attack | Normal | Faster, one extra attack |
+| Checkpoints | Halfway through every boss fight | Before each boss | Start of each mission |
+| Sunrise timer | Very long | Normal | Short |
+| Help | Hint arrow, Grandma Owl gives tips | Tips if you get stuck | No tips |
+| Reward | Normal | Normal | Golden belt and secret outfit |
+The player can switch mode at any time from the pause menu.
+
+## How Miko gets stronger (progress)
+1. **Boss powers** (table above): the main story path.
+2. **Ninja belts:** white, yellow, green, blue, red, black, earned by finishing chapters.
+3. **Three skill paths:** Shadow (sneaking), Wind (speed and gliding), Heart (rescued animals help you).
+4. **Gadget workshop** (Chef Raccoon): smoke puffs, yarn decoys, night-vision mask, bought with coins.
+5. **Friends book:** every animal helped or befriended. Friends give side missions and appear in the ending.
+6. **Cat-alog:** photos of animals and secret places.
+7. **Home base:** Sam's attic fills with trophies, map pieces and kittens' drawings.
+
+## Mission types
+Sneak, rescue, delivery, help the city, boss, race the sun.
+
+## Free play
+Explore the city, glide, do tricks, find coins, secrets and animals to photograph.
+
+## Kid-safety rules
+No ads, no chat, no data collection, no real names. Cartoon action only: nobody gets hurt, bosses get dizzy and give up.
+Getting caught sends Miko back to the last checkpoint.
+
+## Status
+Story v3, agreed with the owner on 2026-12-27. Changes to this file need owner review.

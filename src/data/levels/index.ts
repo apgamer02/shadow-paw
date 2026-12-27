@@ -1,0 +1,5 @@
+import { ch1LostKitten } from './ch1-m1-lost-kitten';
+import type { Mission } from './types';
+
+/** All missions in story order. Add new missions to this list. */
+export const MISSIONS: Mission[] = [ch1LostKitten];

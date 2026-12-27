@@ -1,0 +1,59 @@
+// The "Blocky + night glow" art style. Every model is built from boxes with these colors.
+// See docs/ART_STYLE.md before changing anything here.
+import * as THREE from 'three';
+
+export const PALETTE = {
+  sky: 0x070b1e,
+  dawn: 0xff9a6b,
+  fog: 0x0c1230,
+  buildings: [0x2b3566, 0x3a2b5c, 0x24405e, 0x40304f, 0x2c4a63],
+  roof: 0x3d4570,
+  ledge: 0x4a3f6e,
+  window: 0xffd27a,
+  windowOff: 0x10142a,
+  neon: [0xff2e88, 0x22e6ff, 0x9dff3a],
+  mikoFur: 0x353a4f,
+  kittenFur: 0xf0a050,
+  ratFur: 0x6c7080,
+  scarf: 0xe0322b,
+  eye: 0xffd23f,
+  coin: 0xffcc33,
+  danger: 0xff3355,
+} as const;
+
+const cache = new Map<string, THREE.MeshStandardMaterial>();
+
+/** A flat-shaded material. glow > 0 makes it light up (and bloom). Materials are shared, so do not edit the result. */
+export function mat(color: number, glow = 0): THREE.MeshStandardMaterial {
+  const key = `${color}:${glow}`;
+  let m = cache.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0.05, flatShading: true });
+    if (glow) {
+      m.emissive = new THREE.Color(color);
+      m.emissiveIntensity = glow;
+    }
+    cache.set(key, m);
+  }
+  return m;
+}
+
+const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+
+/** Add one box to a parent. Size is w x h x d, position is the box center. */
+export function block(
+  parent: THREE.Object3D,
+  size: [number, number, number],
+  material: THREE.Material,
+  pos: [number, number, number] = [0, 0, 0],
+  rot: [number, number, number] = [0, 0, 0],
+): THREE.Mesh {
+  const m = new THREE.Mesh(boxGeo, material);
+  m.scale.set(...size);
+  m.position.set(...pos);
+  m.rotation.set(...rot);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
