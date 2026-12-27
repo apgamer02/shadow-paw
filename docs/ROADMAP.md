@@ -7,7 +7,10 @@ Work top to bottom. Each line is about one pull request. Items marked (major) ne
 
 - [x] Varied rooftops: different heights, a bonus roof, window-washer platform, bouncy awning, crumbling tiles, spinning fan, narrow plank, searchlight. Camera look-around, sound effects, landing dust, coin sparkles.
 
+- [x] Sprint: hold Shift (RUN on phones) to run faster and jump farther.
+
 ## Next: finish Chapter 1 (The Rooftops)
+- [ ] **Next up:** Mission 2 with Boss 1, Brutus the Guard Dog. Beating him wins the Double Jump power, needed right away on the following roofs. (major: new boss)
 - [ ] Hide in shadows: dark zones where lookouts cannot see Miko (sneaking).
 - [ ] Lookouts with a short vision cone instead of only a danger ring.
 - [ ] Grandma Owl character on the first roof who gives the hint in a speech bubble.

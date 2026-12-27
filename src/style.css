@@ -95,7 +95,7 @@ p { color: var(--dim); margin: 0 0 14px; }
   font-weight: 700;
 }
 
-#stick, #btn-jump, #btn-swipe { display: none; }
+#stick, #btn-jump, #btn-swipe, #btn-run { display: none; }
 .touch #stick {
   display: block;
   position: absolute;
@@ -184,3 +184,19 @@ kbd.wide { min-width: 90px; }
   font-size: 18px;
   cursor: pointer;
 }
+
+.touch #btn-run {
+  display: block;
+  pointer-events: auto;
+  position: absolute;
+  right: max(40px, env(safe-area-inset-right));
+  bottom: calc(max(36px, env(safe-area-inset-bottom)) + 116px);
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.4);
+  background: rgba(255, 204, 51, 0.5);
+  color: #fff;
+  font: 900 16px system-ui, sans-serif;
+}
+.touch #btn-run.on { background: rgba(255, 204, 51, 0.85); }

@@ -36,7 +36,7 @@ const { renderer, camera, render, adapt } = createRenderer($<HTMLCanvasElement>(
 const world = buildWorld(scene, mission, renderer);
 const miko = makeCat();
 scene.add(miko.root);
-const input = new Input($('stick'), $('knob'), $('btn-jump'), $('btn-swipe'));
+const input = new Input($('stick'), $('knob'), $('btn-jump'), $('btn-swipe'), $('btn-run'));
 const obs = new Obstacles(mission);
 const obsView = new ObstacleView(scene, obs);
 const fx = new Effects(scene);
@@ -45,6 +45,7 @@ const allBoxes = () => [...world.boxes, ...obs.boxes()];
 /** Camera angle around Miko. 0 = behind, looking forward. */
 let yaw = 0;
 let squash = 0;
+let dustTimer = 0;
 const cracked = new Set<number>();
 $('btn-mute').textContent = audio.muted ? '🔇' : '🔊';
 $('btn-mute').onclick = () => ($('btn-mute').textContent = audio.toggleMute() ? '🔇' : '🔊');
@@ -221,7 +222,7 @@ function hurt(s: MissionState, text: string) {
   respawn();
 }
 
-function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean }, dt: number) {
+function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; sprint: boolean }, dt: number) {
   const events = obs.update(dt, body);
   const jumpsBefore = body.jumpsUsed;
   step(body, inp, dt, allBoxes());
@@ -317,7 +318,7 @@ function frame(now: number) {
     let first = true;
     while (accumulator >= PHYS.fixedStep) {
       prevPos.set(body.x, body.y, body.z);
-      simulate(state, { x: inp.x, z: inp.z, jump: inp.jump && first }, PHYS.fixedStep);
+      simulate(state, { x: inp.x, z: inp.z, jump: inp.jump && first, sprint: inp.sprint }, PHYS.fixedStep);
       first = false;
       accumulator -= PHYS.fixedStep;
       if (state.status !== 'playing') break;
@@ -364,7 +365,12 @@ function frame(now: number) {
       miko.root.rotation.y += diff * Math.min(1, dt * 14);
     }
     miko.root.visible = time > safeUntil || Math.floor(time * 10) % 2 === 0;
-    animateCat(miko, time, Math.min(1, moving / PHYS.speed), !body.onGround);
+    animateCat(miko, time * (inp.sprint && moving > 1 ? 1.5 : 1), Math.min(1, moving / PHYS.speed), !body.onGround);
+    // little dust puffs behind Miko while sprinting
+    if (inp.sprint && body.onGround && moving > 1 && (dustTimer -= dt) <= 0) {
+      dustTimer = 0.08;
+      fx.dust(drawPos.x - body.vx * 0.04, drawPos.y, drawPos.z - body.vz * 0.04, 2);
+    }
     // squash when landing, stretch when jumping
     squash *= Math.exp(-dt * 10);
     const stretch = body.onGround ? 0 : Math.max(-0.15, Math.min(0.15, body.vy * 0.012));

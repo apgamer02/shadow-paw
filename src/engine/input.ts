@@ -8,18 +8,20 @@ export interface PlayerInput extends MoveInput {
   look: number;
   /** -1, 0 or 1 while Q or E is held, to turn the camera. */
   turn: number;
+  sprint: boolean;
 }
 
 export class Input {
   private keys = new Set<string>();
   private jumpQueued = false;
   private attackQueued = false;
+  private sprintTouch = false;
   private lookAcc = 0;
   private drag = { id: -1 as number | 'mouse', x: 0 };
   private stick = { id: -1, ox: 0, oy: 0, x: 0, y: 0 };
   readonly touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
-  constructor(private stickEl: HTMLElement, private knobEl: HTMLElement, jumpBtn: HTMLElement, swipeBtn: HTMLElement) {
+  constructor(private stickEl: HTMLElement, private knobEl: HTMLElement, jumpBtn: HTMLElement, swipeBtn: HTMLElement, runBtn: HTMLElement) {
     addEventListener('keydown', (e) => {
       if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') e.preventDefault();
       if ((e.code === 'Space' || e.code === 'KeyJ') && !e.repeat) this.jumpQueued = true;
@@ -52,6 +54,21 @@ export class Input {
     };
     swipeBtn.addEventListener('touchstart', swipe, { passive: false });
     swipeBtn.addEventListener('mousedown', swipe);
+    // RUN is held down, not tapped
+    const runOn = (e: Event) => {
+      e.preventDefault();
+      this.sprintTouch = true;
+      runBtn.classList.add('on');
+    };
+    const runOff = () => {
+      this.sprintTouch = false;
+      runBtn.classList.remove('on');
+    };
+    runBtn.addEventListener('touchstart', runOn, { passive: false });
+    runBtn.addEventListener('touchend', runOff);
+    runBtn.addEventListener('touchcancel', runOff);
+    runBtn.addEventListener('mousedown', runOn);
+    addEventListener('mouseup', runOff);
 
     addEventListener(
       'touchstart',
@@ -117,6 +134,7 @@ export class Input {
     this.attackQueued = false;
     this.lookAcc = 0;
     const turn = (k('KeyE') ? 1 : 0) - (k('KeyQ') ? 1 : 0);
-    return { x, z, jump, attack, look, turn };
+    const sprint = k('ShiftLeft', 'ShiftRight') || this.sprintTouch;
+    return { x, z, jump, attack, look, turn, sprint };
   }
 }
