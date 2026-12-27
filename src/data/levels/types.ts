@@ -1,6 +1,7 @@
 // The shape of a mission. Missions are plain data, so new missions can be added without touching game code.
 import type { Box, Vec3 } from '../../game/physics';
 import type { ObstacleData } from '../../game/obstacles';
+import { crateBoxes, type BossData, type Crate, type Power } from '../../game/boss';
 
 export interface Roof {
   /** Center of the roof */
@@ -39,7 +40,10 @@ export interface Tip {
  * - bounce: this point is a bouncer; the step is done when Miko is launched.
  * - ride: wait for moving platform number N, ride it to the far end.
  */
-export type RouteStep = { to: Vec3; jumpAt?: number; bounce?: boolean } | { ride: number };
+export type RouteStep =
+  | { to: Vec3; jumpAt?: number; bounce?: boolean; /** press jump again in the air (double jump) */ double?: boolean }
+  | { ride: number }
+  | { defeatBoss: true };
 
 export interface Mission extends ObstacleData {
   id: string;
@@ -63,6 +67,11 @@ export interface Mission extends ObstacleData {
   /** Where the lost kitten is waiting. Reaching it completes the mission. */
   goal: Vec3;
   route: RouteStep[];
+  /** Powers Miko already has when the mission starts. */
+  startPowers?: Power[];
+  boss?: BossData;
+  /** Wooden crates on the boss roof. Miko can stand on them; Brutus crashes into them. */
+  crates?: Crate[];
 }
 
 /** Every roof is a solid building from its top down to deep below the street. */
@@ -94,7 +103,11 @@ export const propToBox = (p: Prop): Box => ({
 });
 
 /** Everything solid in a mission: the buildings plus chimneys and water tanks. */
-export const missionBoxes = (roofs: Roof[]): Box[] => [...roofs.map(roofToBox), ...roofs.flatMap((r) => roofProps(r).map(propToBox))];
+export const missionBoxes = (roofs: Roof[], crates: Crate[] = []): Box[] => [
+  ...roofs.map(roofToBox),
+  ...roofs.flatMap((r) => roofProps(r).map(propToBox)),
+  ...crates.flatMap((c) => crateBoxes([c], roofUnder(roofs, c.x, c.z)?.top ?? 0)),
+];
 
 /** Find the roof under a point, if any. */
 export function roofUnder(roofs: Roof[], x: number, z: number): Roof | undefined {

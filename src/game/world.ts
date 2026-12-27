@@ -274,12 +274,12 @@ function makeClouds(scene: THREE.Scene): (time: number) => void {
 
 // ---------- roofs
 function addLandableEdges(scene: THREE.Scene, r: Roof, edgeMat: THREE.Material): void {
-  const y = r.top + 0.035;
-  const t = 0.07;
-  sblock(scene, [r.w + 0.12, 0.05, t], edgeMat, [r.x, y, r.z + r.d / 2 + 0.03]);
-  sblock(scene, [r.w + 0.12, 0.05, t], edgeMat, [r.x, y, r.z - r.d / 2 - 0.03]);
-  sblock(scene, [t, 0.05, r.d + 0.12], edgeMat, [r.x + r.w / 2 + 0.03, y, r.z]);
-  sblock(scene, [t, 0.05, r.d + 0.12], edgeMat, [r.x - r.w / 2 - 0.03, y, r.z]);
+  const y = r.top + 0.025;
+  const t = 0.045;
+  sblock(scene, [r.w + 0.12, 0.035, t], edgeMat, [r.x, y, r.z + r.d / 2 + 0.03]);
+  sblock(scene, [r.w + 0.12, 0.035, t], edgeMat, [r.x, y, r.z - r.d / 2 - 0.03]);
+  sblock(scene, [t, 0.035, r.d + 0.12], edgeMat, [r.x + r.w / 2 + 0.03, y, r.z]);
+  sblock(scene, [t, 0.035, r.d + 0.12], edgeMat, [r.x - r.w / 2 - 0.03, y, r.z]);
 }
 
 function addDecor(scene: THREE.Scene, roof: Roof, rnd: () => number): void {
@@ -367,7 +367,8 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
   const roofTex = roofTexture();
   const roofMat = new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.92 });
   const plankMat = new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.8 });
-  const edgeMat = new THREE.MeshStandardMaterial({ color: PALETTE.landable, emissive: PALETTE.landable, emissiveIntensity: 1.3, flatShading: true });
+  // soft, calm glow: visible enough to show where you can land, not so bright it dazzles
+  const edgeMat = new THREE.MeshStandardMaterial({ color: 0x2a6f80, emissive: PALETTE.landable, emissiveIntensity: 0.38, roughness: 0.6 });
   const pathWalls = [
     facadeMaterial(0x4a3f7a, 0, 101, 1.25),
     facadeMaterial(0x2f4d7a, 1, 102, 1.25),
@@ -417,6 +418,17 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
       sblock(scene, [w * 0.6, 0.08, 0.06], mat(col, 2), [x, Math.min(top, 6) - 2, z + d / 2 + 0.06]);
     }
     placed++;
+  }
+
+  // wooden crates on the boss roof
+  const crateMat = new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.8 });
+  const crateTrim = mat(0x5a3a22);
+  for (const c of mission.crates ?? []) {
+    const top = roofUnder(mission.roofs, c.x, c.z)?.top ?? 0;
+    staticMesh(scene, topTiledBox(c.size, c.size, c.size, c.size), crateMat, [c.x, top + c.size / 2, c.z], true);
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) sblock(scene, [0.12, c.size + 0.02, 0.12], crateTrim, [c.x + (sx * c.size) / 2, top + c.size / 2, c.z + (sz * c.size) / 2], true);
+    sblock(scene, [c.size + 0.02, 0.12, c.size + 0.02], crateTrim, [c.x, top + c.size, c.z], true);
+    sblock(scene, [c.size + 0.02, 0.12, c.size + 0.02], crateTrim, [c.x, top + 0.06, c.z], true);
   }
 
   batchStatic(scene);
@@ -478,5 +490,5 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
     beam.rotation.y = time * 0.3;
   };
 
-  return { boxes: missionBoxes(mission.roofs), coins, guards, kitten, sun, setDawn, update };
+  return { boxes: missionBoxes(mission.roofs, mission.crates), coins, guards, kitten, sun, setDawn, update };
 }

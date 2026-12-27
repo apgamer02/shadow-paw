@@ -10,13 +10,13 @@ Work top to bottom. Each line is about one pull request. Items marked (major) ne
 - [x] Sprint: hold Shift (RUN on phones) to run faster and jump farther.
 
 ## Next: finish Chapter 1 (The Rooftops)
-- [ ] **Next up:** Mission 2 with Boss 1, Brutus the Guard Dog. Beating him wins the Double Jump power, needed right away on the following roofs. (major: new boss)
+- [x] Mission 2 "Brutus the Guard Dog": steam vents, laser tripwire, lookout, the Brutus boss fight with crates, the Clan Scroll that teaches Double Jump, then high roofs, a swinging sign and a wide gap that need it.
+- [x] Mission select on the menu and a "Next mission" button.
+- [ ] **Next up:** Mission 3 with Boss 2, Squeaks the Rat Scout on the water tower (needs Double Jump). Wins Wall Run. (major: new boss)
 - [ ] Hide in shadows: dark zones where lookouts cannot see Miko (sneaking).
 - [ ] Lookouts with a short vision cone instead of only a danger ring.
 - [ ] Grandma Owl character on the first roof who gives the hint in a speech bubble.
 - [ ] Mission 2: rescue three kittens across a wider set of roofs.
-- [ ] Boss 1: Brutus the Guard Dog. Beat him by tricking him into bumping into things. Wins Double Jump. (major: new boss)
-- [ ] Double Jump power (physics already supports `maxJumps = 2`).
 - [ ] Boss 2: Squeaks the Rat Scout on the water tower, needs Double Jump. Wins Wall Run. (major: new boss)
 - [ ] Mission select screen showing finished missions and best coins (data is already saved by `progress.ts`).
 - [ ] Sound effects and music made in code or with free-to-use (CC0) sounds bundled in the repo.

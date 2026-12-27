@@ -18,6 +18,8 @@
         <p class="sub">Miko's Night Mission</p>
         <h2 id="mission-title"></h2>
         <p id="mission-intro"></p>
+        <p class="label">Missions:</p>
+        <div id="missions" class="row missions"></div>
         <p class="label">Choose how hard:</p>
         <div id="difficulty" class="row"></div>
         
@@ -59,6 +61,11 @@
         <span id="chased"></span>
       </div>
       <p id="objective"></p>
+      <div id="boss" hidden>
+        <div class="boss-name">🐶 BRUTUS THE GUARD DOG</div>
+        <div class="boss-bar"><div id="boss-fill"></div></div>
+        <div id="boss-state"></div>
+      </div>
       <div id="keys-hint" class="keys-hint"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> Move &nbsp; <kbd class="wide">SPACE</kbd> Jump &nbsp; <kbd>SHIFT</kbd> Sprint &nbsp; <kbd>F</kbd> Swipe &nbsp; <kbd>Q</kbd><kbd>E</kbd> or drag: Look &nbsp; <kbd>M</kbd> Sound</div>
       <button id="btn-mute" class="mute" aria-label="Sound on or off"></button>
       <div class="sun">
@@ -77,6 +84,7 @@
         <h2 id="end-title"></h2>
         <p id="end-text"></p>
         <div class="row">
+          <button id="next" class="btn" hidden>Next mission ▶</button>
           <button id="again" class="btn">Play again</button>
           <button id="to-menu" class="btn ghost">Menu</button>
         </div>

@@ -26,7 +26,9 @@ npm run check     # typecheck + tests + build. Must pass before every pull reque
 | `src/game/physics.ts` | Movement and jumping rules. No graphics. |
 | `src/game/mission-state.ts` | Hearts, coins, sunrise timer, win and lose. No graphics. |
 | `src/game/difficulty.ts` | Easy, Medium, Hard numbers. |
-| `src/game/obstacles.ts` | Rules for moving platforms, bouncy awnings, crumbling tiles, fans and searchlights. No graphics. |
+| `src/game/obstacles.ts` | Rules for moving platforms, bouncy awnings, crumbling tiles, fans, searchlights, steam vents, laser tripwires and swinging signs. No graphics. |
+| `src/game/boss.ts` | Boss rules (Brutus: walk, wind up, charge, crash and get dizzy, take hits) and powers. No graphics. |
+| `preview.html`, `src/preview.ts` | Close-up character preview for `npm run dev`. |
 | `src/game/obstacle-view.ts`, `src/game/fx.ts` | Obstacle models and particle effects. |
 | `src/engine/audio.ts` | Sound effects made in code (no sound files). |
 | `src/game/progress.ts` | Saves progress on the device only. |

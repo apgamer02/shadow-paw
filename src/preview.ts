@@ -1,7 +1,7 @@
 // Close-up view of the characters on a rooftop, for checking how they look (not part of the game).
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { animateCat, makeCat, makeCoin, makeRat } from './game/characters';
+import { animateCat, makeCat, makeCoin, makeDog, makeRat } from './game/characters';
 import { PALETTE } from './game/style';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -17,8 +17,8 @@ scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnviron
 scene.environmentIntensity = 0.3;
 const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 100);
 const angle = Number(new URLSearchParams(location.search).get('angle') ?? '0.5');
-camera.position.set(Math.sin(angle) * 6, 2.4, Math.cos(angle) * 6);
-camera.lookAt(0, 0.8, 0);
+camera.position.set(Math.sin(angle) * 7.5 - 0.6, 2.6, Math.cos(angle) * 7.5);
+camera.lookAt(-0.6, 0.8, 0);
 scene.add(new THREE.HemisphereLight(0x7d86d8, 0x1a1430, 0.6));
 const moon = new THREE.DirectionalLight(0xb9cbff, 1.6);
 moon.position.set(4, 8, 6);
@@ -42,7 +42,10 @@ rat.position.set(1.4, 0, -0.3);
 rat.rotation.y = -0.6;
 const coin = makeCoin();
 coin.position.set(0.4, 1.6, 0.3);
-scene.add(miko.root, kitten.root, rat, coin);
+const dog = makeDog();
+dog.root.position.set(-3.2, 0, -1.2);
+dog.root.rotation.y = 0.7;
+scene.add(miko.root, kitten.root, rat, coin, dog.root);
 let t = 0;
 (window as unknown as { READY: boolean }).READY = false;
 renderer.setAnimationLoop(() => {

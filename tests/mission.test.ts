@@ -70,6 +70,13 @@ describe('every mission can be played', () => {
         const r = roofUnder(m.roofs, x, z);
         return !!r && Math.abs(r.top - y) < 0.01;
       };
+      it('cannot be finished without beating the boss (if it has one)', () => {
+        if (!m.boss) return;
+        // the first roof after the boss roof must be too high for a single jump
+        const i = m.roofs.findIndex((r) => r.x === m.boss!.arena.x && r.z === m.boss!.arena.z);
+        expect(i).toBeGreaterThanOrEqual(0);
+        expect(m.roofs[i + 1].top - m.roofs[i].top).toBeGreaterThan(maxJumpHeight());
+      });
       it('starts, saves and ends on a roof', () => {
         expect(onRoof(m.start)).toBe(true);
         expect(onRoof(m.goal)).toBe(true);
