@@ -86,6 +86,5 @@ export function makeRat(): THREE.Group {
 /** A spinning coin. */
 export function makeCoin(): THREE.Mesh {
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.1), mat(PALETTE.coin, 1.2));
-  m.castShadow = true;
   return m;
 }

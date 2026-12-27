@@ -58,6 +58,31 @@ export const roofToBox = (r: Roof): Box => ({
   max: [r.x + r.w / 2, r.top, r.z + r.d / 2],
 });
 
+/** Where solid decorations sit on a roof. Shared by the 3D world and the physics, so what you see is what you can stand on. */
+export interface Prop {
+  kind: 'chimney' | 'waterTank';
+  center: Vec3;
+  size: Vec3;
+}
+
+export function roofProps(r: Roof): Prop[] {
+  const props: Prop[] = [];
+  const backZ = r.z - r.d / 2 + 0.9;
+  for (const kind of r.decor ?? []) {
+    if (kind === 'chimney') props.push({ kind: 'chimney', center: [r.x + r.w / 2 - 0.8, r.top + 0.6, backZ], size: [0.9, 1.2, 0.9] });
+    if (kind === 'waterTower') props.push({ kind: 'waterTank', center: [r.x - r.w / 2 + 1.3, r.top + 2.3, backZ + 0.4], size: [1.5, 1.4, 1.5] });
+  }
+  return props;
+}
+
+export const propToBox = (p: Prop): Box => ({
+  min: [p.center[0] - p.size[0] / 2, p.center[1] - p.size[1] / 2, p.center[2] - p.size[2] / 2],
+  max: [p.center[0] + p.size[0] / 2, p.center[1] + p.size[1] / 2, p.center[2] + p.size[2] / 2],
+});
+
+/** Everything solid in a mission: the buildings plus chimneys and water tanks. */
+export const missionBoxes = (roofs: Roof[]): Box[] => [...roofs.map(roofToBox), ...roofs.flatMap((r) => roofProps(r).map(propToBox))];
+
 /** Find the roof under a point, if any. */
 export function roofUnder(roofs: Roof[], x: number, z: number): Roof | undefined {
   return roofs.find((r) => Math.abs(x - r.x) <= r.w / 2 && Math.abs(z - r.z) <= r.d / 2);

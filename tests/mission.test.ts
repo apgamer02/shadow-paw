@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MISSIONS } from '../src/data/levels';
-import { roofUnder } from '../src/data/levels/types';
+import { missionBoxes, roofProps, roofUnder } from '../src/data/levels/types';
+import { makeBody, step } from '../src/game/physics';
 import { DIFFICULTY } from '../src/game/difficulty';
-import { collectCoin, lookoutContact, loseHeart, patrol, startMission, tick, win } from '../src/game/mission-state';
+import { collectCoin, hitLookout, lookoutContact, loseHeart, patrol, startMission, tick, win } from '../src/game/mission-state';
 import { maxJumpHeight, PHYS } from '../src/game/physics';
 import { loadProgress, saveResult } from '../src/game/progress';
 
@@ -43,6 +44,15 @@ describe('mission rules', () => {
     expect(lookoutContact(0.6, 0, 0.2, 0)).toBe('caught');
     expect(lookoutContact(2.5, 0, 0, 0)).toBeNull();
     expect(lookoutContact(0.2, 1.2, 0.1, 3)).toBeNull();
+  });
+
+  it('chases a lookout away with two hits: first dizzy, then gone', () => {
+    const s = startMission(mission, 'medium');
+    const first = hitLookout(s, 0);
+    expect(first).toEqual({ dizzy: DIFFICULTY.medium.dizzySeconds, chasedAway: false });
+    const second = hitLookout(s, first.dizzy);
+    expect(second.chasedAway).toBe(true);
+    expect(s.chased).toBe(1);
   });
 
   it('patrols back and forth', () => {
@@ -101,6 +111,25 @@ describe('every mission can be played', () => {
       });
     });
   }
+});
+
+describe('solid props', () => {
+  const roofs = [{ x: 0, z: 0, w: 8, d: 8, top: 0, decor: ['chimney', 'waterTower'] as ('chimney' | 'waterTower')[] }];
+  const boxes = missionBoxes(roofs);
+  const [chimney, tank] = roofProps(roofs[0]);
+  it('lets Miko stand on a chimney', () => {
+    const b = makeBody([chimney.center[0], 3, chimney.center[2]]);
+    for (let i = 0; i < 240; i++) step(b, { x: 0, z: 0, jump: false }, 1 / 120, boxes);
+    expect(b.onGround).toBe(true);
+    expect(b.y).toBeCloseTo(chimney.center[1] + chimney.size[1] / 2);
+  });
+  it('does not let Miko walk through a chimney or under a water tank', () => {
+    for (const prop of [chimney, tank]) {
+      const b = makeBody([prop.center[0], 0, prop.center[2] + 3]);
+      for (let i = 0; i < 360; i++) step(b, { x: 0, z: -1, jump: false }, 1 / 120, boxes);
+      expect(b.z, prop.kind).toBeGreaterThan(prop.center[2] + prop.size[2] / 2);
+    }
+  });
 });
 
 describe('progress', () => {

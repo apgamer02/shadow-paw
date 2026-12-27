@@ -9,6 +9,7 @@ import { DIFFICULTY, DIFFICULTY_ORDER, type Difficulty } from './game/difficulty
 import {
   collectCoin,
   dawnProgress,
+  hitLookout,
   lookoutContact,
   loseHeart,
   patrol,
@@ -16,6 +17,7 @@ import {
   startMission,
   tick,
   win,
+  SWIPE_RANGE,
   type MissionState,
 } from './game/mission-state';
 import { groundUnder, hasFallen, makeBody, PHYS, step, type Body } from './game/physics';
@@ -31,11 +33,23 @@ const { camera, render, adapt } = createRenderer($<HTMLCanvasElement>('game'), s
 const world = buildWorld(scene, mission);
 const miko = makeCat();
 scene.add(miko.root);
-const input = new Input($('stick'), $('knob'), $('btn-jump'));
+const input = new Input($('stick'), $('knob'), $('btn-jump'), $('btn-swipe'));
 
 // A soft light that follows Miko so the player can always see the cat.
 const heroLight = new THREE.PointLight(0xbfd8ff, 9, 7);
 scene.add(heroLight);
+
+// The glowing arc of Miko's paw swipe.
+const swipeArc = new THREE.Mesh(
+  new THREE.RingGeometry(0.7, 1.15, 20, 1, Math.PI * 0.15, Math.PI * 0.7),
+  new THREE.MeshBasicMaterial({ color: 0xbff4ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }),
+);
+swipeArc.rotation.x = -Math.PI / 2;
+const swipeHolder = new THREE.Group();
+swipeHolder.add(swipeArc);
+scene.add(swipeHolder);
+let swipeTime = -1;
+let swipeReadyAt = 0;
 
 // A dark spot on the roof right under Miko, so you can see where you will land.
 const landSpot = new THREE.Mesh(
@@ -112,6 +126,7 @@ function toast(text: string, seconds = 3) {
 function updateHud(s: MissionState) {
   $('hearts').textContent = '❤️'.repeat(s.hearts) + '🖤'.repeat(s.maxHearts - s.hearts);
   $('coins').textContent = `🪙 ${s.coins} / ${s.totalCoins}`;
+  $('chased').textContent = s.totalLookouts ? `🐀 ${s.chased} / ${s.totalLookouts} chased away` : '';
   const left = Math.ceil(s.timeLeft);
   $('sun-bar').style.width = `${dawnProgress(s) * 100}%`;
   $('sun-label').textContent = `🌅 Sunrise in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
@@ -122,7 +137,11 @@ function updateHud(s: MissionState) {
 function begin(d: Difficulty) {
   state = startMission(mission, d);
   world.coins.forEach((c) => (c.visible = true));
-  world.guards.forEach((g) => ((g.t = 0), (g.dir = 1), (g.dizzy = 0)));
+  for (const g of world.guards) {
+    Object.assign(g, { t: 0, dir: 1, dizzy: 0, gone: false, leaving: 0 });
+    g.mesh.visible = true;
+    g.mesh.scale.setScalar(1.35);
+  }
   tipsShown.clear();
   respawn();
   $('keys-hint').hidden = input.touch;
@@ -141,10 +160,10 @@ function finish(s: MissionState) {
   $('end-title').textContent = titles[s.status];
   $('end-text').textContent =
     s.status === 'won'
-      ? `${mission.outro} You found ${s.coins} of ${s.totalCoins} coins.`
+      ? `${mission.outro} You found ${s.coins} of ${s.totalCoins} coins and chased away ${s.chased} of ${s.totalLookouts} lookouts.`
       : s.status === 'sunrise'
         ? 'Miko had to rush home before Sam woke up. Try a little faster!'
-        : 'Watch out for the Rat Gang lookouts. Jump on their heads to make them dizzy, or wait until they walk away.';
+        : 'Watch out for the Rat Gang lookouts. Sneak past when they walk away, or hit them twice (pounce or swipe) to chase them away.';
   if (s.status === 'won') saveResult(mission.id, s.difficulty, s.coins);
   show('end');
   $('again').focus();
@@ -155,6 +174,19 @@ $('to-menu').onclick = () => {
   state = null;
   buildMenu();
 };
+
+// ---------- hitting a lookout (pounce or paw swipe)
+function hit(s: MissionState, g: (typeof world.guards)[number]) {
+  const r = hitLookout(s, g.dizzy);
+  g.dizzy = r.dizzy;
+  if (r.chasedAway) {
+    g.gone = true;
+    g.leaving = 0.001;
+    toast('🐀💨 Shoo! The lookout ran home to the Rat Gang!', 2.5);
+  } else {
+    toast('💫 Bonk! The lookout is dizzy. Hit it again to chase it away, or sneak past!', 3);
+  }
+}
 
 // ---------- one physics step
 function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean }, dt: number) {
@@ -168,8 +200,14 @@ function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean },
 
   const speedMul = DIFFICULTY[s.difficulty].guardSpeed;
   for (const g of world.guards) {
+    if (g.gone) continue;
     if (g.dizzy > 0) {
       g.dizzy = Math.max(0, g.dizzy - dt);
+      const p = g.mesh.position;
+      if (lookoutContact(body.x - p.x, body.y - p.y, body.z - p.z, body.vy) === 'stomp') {
+        body.vy = PHYS.jumpSpeed * 0.8;
+        hit(s, g);
+      }
       continue;
     }
     const next = patrol(g.t, g.dir, g.speed * speedMul, g.from.distanceTo(g.to), dt);
@@ -179,9 +217,8 @@ function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean },
     const pos = g.mesh.position;
     const contact = lookoutContact(body.x - pos.x, body.y - pos.y, body.z - pos.z, body.vy);
     if (contact === 'stomp') {
-      g.dizzy = 4;
       body.vy = PHYS.jumpSpeed * 0.8;
-      toast('💫 Bonk! The lookout is dizzy. Sneak past quickly!', 2.5);
+      hit(s, g);
     } else if (contact === 'caught' && time > safeUntil) {
       loseHeart(s);
       if (s.status === 'playing') toast('👀 The lookout caught you! Back to the checkpoint. Try jumping on its head!');
@@ -204,6 +241,14 @@ function frame(now: number) {
 
   if (state && state.status === 'playing') {
     const inp = input.read();
+    if (inp.attack && time >= swipeReadyAt) {
+      swipeReadyAt = time + 0.45;
+      swipeTime = time;
+      for (const g of world.guards) {
+        const p = g.mesh.position;
+        if (!g.gone && Math.hypot(body.x - p.x, body.z - p.z) < SWIPE_RANGE && Math.abs(body.y - p.y) < 1.2) hit(state, g);
+      }
+    }
     accumulator += dt;
     let first = true;
     while (accumulator >= PHYS.fixedStep) {
@@ -274,9 +319,27 @@ function frame(now: number) {
   arrow.position.set(body.x + ax * pulse, (ground ?? body.y) + 0.06, body.z + az * pulse);
   arrow.rotation.y = Math.atan2(ax, az);
 
-  // lookout animation: dizzy stars and "!" when Miko is close
+  // paw swipe arc
+  const st = time - swipeTime;
+  swipeHolder.position.set(body.x, body.y + 0.7, body.z);
+  swipeHolder.rotation.y = miko.root.rotation.y + st * 14;
+  (swipeArc.material as THREE.MeshBasicMaterial).opacity = st >= 0 && st < 0.22 ? 0.9 * (1 - st / 0.22) : 0;
+  miko.body.rotation.y = st >= 0 && st < 0.22 ? st * 28 : 0;
+
+  // lookout animation: dizzy stars, "!" when Miko is close, running home when chased away
   for (const g of world.guards) {
     const p = g.mesh.position;
+    if (g.gone) {
+      g.ring.visible = g.stars.visible = g.alert.visible = false;
+      if (g.leaving > 0 && g.leaving < 1) {
+        g.leaving += dt;
+        p.y += dt * (6 - g.leaving * 12);
+        p.x += dt * 4;
+        g.mesh.rotation.y += dt * 12;
+        g.mesh.scale.setScalar(1.35 * (1 - g.leaving));
+      } else g.mesh.visible = false;
+      continue;
+    }
     g.ring.position.set(p.x, p.y + 0.03, p.z);
     g.ring.visible = g.dizzy === 0;
     g.stars.visible = g.dizzy > 0;
@@ -317,5 +380,8 @@ requestAnimationFrame(frame);
   },
   get body() {
     return body;
+  },
+  get lookouts() {
+    return world.guards.map((g) => ({ x: g.mesh.position.x, y: g.mesh.position.y, z: g.mesh.position.z, dizzy: g.dizzy, gone: g.gone }));
   },
 };
