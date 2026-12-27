@@ -39,10 +39,14 @@ export interface MoveInput {
   z: number;
   /** True only on the frame the jump button was pressed. */
   jump: boolean;
+  /** True while the sprint button is held: Miko runs faster and jumps farther. */
+  sprint?: boolean;
 }
 
 export const PHYS = {
   speed: 6.5,
+  /** Sprinting multiplies the running speed by this. */
+  sprintBoost: 1.55,
   gravity: -30,
   jumpSpeed: 11,
   radius: 0.35,
@@ -85,8 +89,9 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
   const len = Math.hypot(input.x, input.z);
   const ix = len > 1 ? input.x / len : input.x;
   const iz = len > 1 ? input.z / len : input.z;
-  body.vx = ix * PHYS.speed;
-  body.vz = iz * PHYS.speed;
+  const speed = PHYS.speed * (input.sprint ? PHYS.sprintBoost : 1);
+  body.vx = ix * speed;
+  body.vz = iz * speed;
 
   if (input.jump) body.jumpBuffer = PHYS.bufferTime;
   if (body.jumpBuffer > 0) {

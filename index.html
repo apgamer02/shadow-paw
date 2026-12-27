@@ -39,11 +39,13 @@
         <div id="keys-desktop" class="keys-box">
           <div><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
           <div><kbd class="wide">SPACE</kbd> Jump &nbsp; <kbd>F</kbd> Paw swipe</div>
+          <div>Hold <kbd>SHIFT</kbd> to sprint: run faster and jump farther</div>
           <div><kbd>Q</kbd><kbd>E</kbd> or drag the mouse: look around</div>
         </div>
         <div id="keys-touch" class="keys-box" hidden>
           <div>👈 Put your thumb on the <b>left side</b> and slide to move</div>
           <div>👉 Tap the pink <b>JUMP</b> button to jump, and the blue <b>SWIPE</b> button to swipe</div>
+          <div>🏃 Hold the yellow <b>RUN</b> button to sprint</div>
           <div>👀 Slide your right thumb on the screen to look around</div>
         </div>
         <button id="go" class="btn">Let's go!</button>
@@ -57,7 +59,7 @@
         <span id="chased"></span>
       </div>
       <p id="objective"></p>
-      <div id="keys-hint" class="keys-hint"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> Move &nbsp; <kbd class="wide">SPACE</kbd> Jump &nbsp; <kbd>F</kbd> Swipe &nbsp; <kbd>Q</kbd><kbd>E</kbd> or drag: Look &nbsp; <kbd>M</kbd> Sound</div>
+      <div id="keys-hint" class="keys-hint"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> Move &nbsp; <kbd class="wide">SPACE</kbd> Jump &nbsp; <kbd>SHIFT</kbd> Sprint &nbsp; <kbd>F</kbd> Swipe &nbsp; <kbd>Q</kbd><kbd>E</kbd> or drag: Look &nbsp; <kbd>M</kbd> Sound</div>
       <button id="btn-mute" class="mute" aria-label="Sound on or off"></button>
       <div class="sun">
         <div id="sun-bar"></div>
@@ -67,6 +69,7 @@
       <div id="stick"><div id="knob"></div><span>MOVE</span></div>
       <button id="btn-jump" aria-label="Jump">JUMP</button>
       <button id="btn-swipe" aria-label="Paw swipe">SWIPE</button>
+      <button id="btn-run" aria-label="Sprint (hold)">RUN</button>
     </section>
 
     <section id="end" class="screen" hidden>

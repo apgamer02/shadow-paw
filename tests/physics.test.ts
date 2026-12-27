@@ -83,6 +83,17 @@ describe('physics', () => {
     expect(Math.abs(peak(1 / 120) - peak(1 / 100))).toBeLessThan(0.1);
   });
 
+  it('sprints faster and jumps farther while sprint is held', () => {
+    const far = (sprint: boolean) => {
+      const b = makeBody([0, 0, 0]);
+      run(b, 5);
+      step(b, { x: 1, z: 0, jump: true, sprint }, 1 / 120, [roof]);
+      for (let i = 0; i < 120 && b.y > -0.5; i++) step(b, { x: 1, z: 0, jump: false, sprint }, 1 / 120, []);
+      return b.x;
+    };
+    expect(far(true)).toBeGreaterThan(far(false) * 1.4);
+  });
+
   it('knows when Miko has fallen off the rooftops', () => {
     expect(hasFallen(makeBody([0, -20, 0]))).toBe(true);
     expect(hasFallen(makeBody([0, 0, 0]))).toBe(false);
