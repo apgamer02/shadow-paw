@@ -79,7 +79,7 @@ export function makeRat(): THREE.Group {
   block(r, [0.09, 0.09, 0.05], eye, [0.1, 0.72, 0.6]);
   block(r, [0.5, 0.1, 0.5], mat(0x5a3dbf, 0.6), [0, 0.8, 0.32]);
   block(r, [0.06, 0.06, 0.9], pink, [0, 0.25, -0.8], [0.35, 0, 0]);
-  r.scale.setScalar(1.15);
+  r.scale.setScalar(1.35);
   return r;
 }
 

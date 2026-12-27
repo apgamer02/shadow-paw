@@ -61,6 +61,28 @@ describe('physics', () => {
     expect(onTime.vy).toBeGreaterThan(9);
   });
 
+  it('remembers a jump pressed just before landing', () => {
+    const b = makeBody([0, 0.3, 0]);
+    step(b, { x: 0, z: 0, jump: true }, 1 / 120, [roof]);
+    for (let i = 0; i < 20 && b.vy <= 0; i++) step(b, still, 1 / 120, [roof]);
+    expect(b.vy).toBeGreaterThan(9);
+  });
+
+  it('jumps the same height at any frame rate', () => {
+    const peak = (dt: number) => {
+      const b = makeBody([0, 0, 0]);
+      step(b, still, dt, [roof]);
+      step(b, { x: 0, z: 0, jump: true }, dt, [roof]);
+      let top = 0;
+      for (let i = 0; i < 2 / dt; i++) {
+        step(b, still, dt, [roof]);
+        top = Math.max(top, b.y);
+      }
+      return top;
+    };
+    expect(Math.abs(peak(1 / 120) - peak(1 / 100))).toBeLessThan(0.1);
+  });
+
   it('knows when Miko has fallen off the rooftops', () => {
     expect(hasFallen(makeBody([0, -20, 0]))).toBe(true);
     expect(hasFallen(makeBody([0, 0, 0]))).toBe(false);

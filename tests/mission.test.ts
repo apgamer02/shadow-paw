@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MISSIONS } from '../src/data/levels';
 import { roofUnder } from '../src/data/levels/types';
 import { DIFFICULTY } from '../src/game/difficulty';
-import { collectCoin, loseHeart, patrol, startMission, tick, win } from '../src/game/mission-state';
+import { collectCoin, lookoutContact, loseHeart, patrol, startMission, tick, win } from '../src/game/mission-state';
 import { maxJumpHeight, PHYS } from '../src/game/physics';
 import { loadProgress, saveResult } from '../src/game/progress';
 
@@ -38,6 +38,13 @@ describe('mission rules', () => {
     expect(s.status).toBe('won');
   });
 
+  it('makes a lookout dizzy when Miko lands on its head, and catches Miko from the side', () => {
+    expect(lookoutContact(0.2, 1.2, 0.1, -3)).toBe('stomp');
+    expect(lookoutContact(0.6, 0, 0.2, 0)).toBe('caught');
+    expect(lookoutContact(2.5, 0, 0, 0)).toBeNull();
+    expect(lookoutContact(0.2, 1.2, 0.1, 3)).toBeNull();
+  });
+
   it('patrols back and forth', () => {
     let p = { t: 0, dir: 1 as 1 | -1 };
     for (let i = 0; i < 100; i++) p = patrol(p.t, p.dir, 2, 4, 0.05);
@@ -65,6 +72,10 @@ describe('every mission can be played', () => {
           expect(y).toBeGreaterThan(r!.top);
           expect(y - r!.top).toBeLessThan(maxJumpHeight() + 1);
         }
+      });
+      it('has an objective and tips placed on roofs', () => {
+        expect(m.objective.length).toBeGreaterThan(5);
+        for (const t of m.tips) expect(roofUnder(m.roofs, ...t.at), t.text).toBeDefined();
       });
       it('has guards walking on a roof', () => {
         for (const g of m.guards) {

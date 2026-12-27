@@ -22,6 +22,13 @@ export interface Guard {
   speed: number;
 }
 
+export interface Tip {
+  /** Show this tip once when Miko comes within radius of this point. */
+  at: [number, number];
+  radius: number;
+  text: string;
+}
+
 export interface Mission {
   id: string;
   chapter: number;
@@ -30,8 +37,12 @@ export interface Mission {
   intro: string;
   /** Text shown when the mission is completed. */
   outro: string;
+  /** The goal in a few words, always shown on screen. */
+  objective: string;
   /** One tip from Grandma Owl (shown on Easy and Medium). */
   hint: string;
+  /** Short tips that pop up at the right place the first time. */
+  tips: Tip[];
   start: Vec3;
   roofs: Roof[];
   coins: Vec3[];
