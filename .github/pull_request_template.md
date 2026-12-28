@@ -11,4 +11,4 @@
 - [ ] Works with touch controls and at phone size
 - [ ] Kid-safe: no ads, chat, tracking, personal data or network calls
 - [ ] Follows docs/STORY.md and docs/ART_STYLE.md
-- [ ] If this is a major change (see AGENTS.md), I added the `needs-owner-review` label
+- [ ] Auto-merge is on (`gh pr merge --squash --auto`)

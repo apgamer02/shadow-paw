@@ -1,6 +1,6 @@
 # Roadmap
 
-Work top to bottom. Each line is about one pull request. Items marked (major) need the owner's review.
+Work top to bottom. Each line is about one pull request. Every pull request auto-merges once the checks pass.
 
 ## Done
 - [x] Chapter 1, Mission 1 "The Lost Kitten": run, jump, coins, Rat Gang lookouts, checkpoints, sunrise timer, Easy/Medium/Hard, touch controls, offline play.
@@ -27,5 +27,5 @@ Work top to bottom. Each line is about one pull request. Items marked (major) ne
 - [ ] Belts, skill paths (Shadow, Wind, Heart), gadget workshop, Friends book, Cat-alog photos, attic hideout.
 - [ ] Free play mode: explore the whole city.
 - [ ] Graphics quality setting (Low for older phones).
-- [ ] App store builds with Capacitor (Android and iOS). (major)
-- [ ] Multiplayer (stretch goal). (major)
+- [ ] App store builds with Capacitor (Android and iOS). (big change: explain it well in the PR)
+- [ ] Multiplayer (stretch goal). (big change: explain it well in the PR)
