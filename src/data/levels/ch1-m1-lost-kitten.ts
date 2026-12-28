@@ -5,8 +5,11 @@ import type { Mission } from './types';
 //   1. Rooftop hops at different heights      4. Bouncy awning up to a tall roof
 //   2. A Rat Gang lookout (and a bonus roof)   5. Crumbling tiles, a spinning fan and a narrow plank
 //   3. A window-washer platform ride           6. A searchlight and one more lookout
-//   7. The far side of town: another platform ride, a lookout, a crumbling bridge,
-//      a fan, a big awning bounce and a searchlight, then the kitten
+// Part 2, across town, has two brand-new things that get harder:
+//   7. Neon tiles over a gap that switch off (wait for them to light up)
+//   8. A conveyor belt bridge that pushes you sideways, and a lookout
+//   9. Neon tiles that take turns, under a searchlight
+//  10. A belt that runs backwards, up to the kitten
 export const ch1LostKitten: Mission = {
   id: 'ch1-m1-lost-kitten',
   chapter: 1,
@@ -26,10 +29,10 @@ export const ch1LostKitten: Mission = {
     { at: [0, -60.6], radius: 1.4, text: '🪵 A narrow plank. Walk carefully and keep straight!' },
     { at: [0, -66.6], radius: 1.6, text: '🔦 A Rat Gang searchlight! Wait for the light to sweep away, then run.' },
     { at: [2, -74.6], radius: 2, text: '🚩 Halfway! The kitten is still far away. Follow the blue light!' },
-    { at: [0, -86.6], radius: 1.4, text: '🪟 Another window-washer platform. Wait for it, hop on, ride across!' },
-    { at: [0, -101], radius: 1.4, text: '🧱 A bridge of old tiles! Run fast and do not stop.' },
-    { at: [0, -114.4], radius: 1.4, text: '⛱ Bounce on the awning to reach the tall roof!' },
-    { at: [0, -127], radius: 1.6, text: 'Almost there! The kitten is under the blue light.' },
+    { at: [0, -86.8], radius: 1.3, text: '✨ Neon tiles! They blink, then switch off. Wait until they light up, then run!' },
+    { at: [0, -99.4], radius: 1.4, text: '🛤 A conveyor belt! It pushes you sideways. Lean the other way as you run.' },
+    { at: [0, -113.4], radius: 1.4, text: '✨ These tiles take turns! Go when they are ALL lit.' },
+    { at: [0, -126.6], radius: 1.4, text: '🛤 This belt runs BACKWARDS! Keep running, or sprint. The kitten is close!' },
   ],
   start: [0, 0, 2],
   roofs: [
@@ -46,37 +49,38 @@ export const ch1LostKitten: Mission = {
     { x: 0, z: -69, w: 6, d: 6, top: 3.4, decor: ['antenna'] },
     { x: 2, z: -77, w: 7, d: 6, top: 1.6, decor: ['chimney', 'neonSign'] },
     { x: 0, z: -85, w: 5, d: 5, top: 2.2, decor: ['waterTower'] },
-    { x: 0, z: -98.5, w: 6, d: 6, top: 2.2, decor: ['neonSign'] },
-    { x: 0, z: -112, w: 6, d: 6, top: 2.2, decor: ['chimney'] },
-    { x: 0, z: -120, w: 6, d: 6, top: 6.0, decor: ['antenna'] },
-    { x: 1, z: -128, w: 5, d: 5, top: 4.6, decor: ['waterTower'] },
+    { x: 0, z: -97.3, w: 6, d: 6, top: 2.2, decor: ['neonSign'] },
+    { x: 0, z: -110.3, w: 6, d: 8, top: 2.2, decor: ['chimney'] },
+    { x: 0, z: -123.4, w: 6, d: 8, top: 2.2, decor: ['antenna'] },
+    { x: 1, z: -135.9, w: 5, d: 5, top: 3.0, decor: ['waterTower'] },
   ],
-  movers: [
-    { size: [2.4, 0.3, 2], from: [0, 0.2, -29.6], to: [0, 0.2, -34.4], period: 6 },
-    { size: [2.4, 0.3, 2], from: [0, 2.2, -88.6], to: [0, 2.2, -94.4], period: 6 },
+  blinks: [
+    { x: 0, z: -88.5, size: 1.4, top: 2.2, period: 4, on: 0.65, offset: 0 },
+    { x: 0, z: -90.1, size: 1.4, top: 2.2, period: 4, on: 0.65, offset: 0 },
+    { x: 0, z: -91.7, size: 1.4, top: 2.2, period: 4, on: 0.65, offset: 0 },
+    { x: 0, z: -93.3, size: 1.4, top: 2.2, period: 4, on: 0.65, offset: 0 },
+    // these take turns: the middle one is on a different beat
+    { x: 0, z: -115.2, size: 1.4, top: 2.2, period: 3.2, on: 0.78, offset: 0 },
+    { x: 0, z: -116.8, size: 1.4, top: 2.2, period: 3.2, on: 0.78, offset: 1 },
+    { x: 0, z: -118.4, size: 1.4, top: 2.2, period: 3.2, on: 0.78, offset: 0 },
   ],
+  belts: [
+    { x: 0, z: -103.3, w: 2.4, d: 6, top: 2.2, push: [2, 0] },
+    { x: 0.5, z: -130.4, w: 2.4, d: 6, top: 2.2, push: [-1.2, 2.6] },
+  ],
+  movers: [{ size: [2.4, 0.3, 2], from: [0, 0.2, -29.6], to: [0, 0.2, -34.4], period: 6 }],
   // a shop awning sticking out of the tall building's wall, over the gap
-  bouncers: [
-    { x: 0, z: -41.5, w: 3, d: 2, base: 0.3, top: 0.7, power: 15 },
-    { x: 0, z: -116, w: 3, d: 2, base: 2.3, top: 2.7, power: 15 },
-  ],
+  bouncers: [{ x: 0, z: -41.5, w: 3, d: 2, base: 0.3, top: 0.7, power: 15 }],
   crumbles: [
     { x: 0, z: -49.4, size: 1.4, top: 4.0 },
     { x: 0, z: -51.0, size: 1.4, top: 4.0 },
     { x: 0, z: -52.6, size: 1.4, top: 4.0 },
     { x: 0, z: -54.2, size: 1.4, top: 4.0 },
-    { x: 0, z: -102.9, size: 1.4, top: 2.2 },
-    { x: 0, z: -104.5, size: 1.4, top: 2.2 },
-    { x: 0, z: -106.1, size: 1.4, top: 2.2 },
-    { x: 0, z: -107.7, size: 1.4, top: 2.2 },
   ],
-  spinners: [
-    { pivot: [-3, 3.4, -58], length: 3.2, speed: 1.5 },
-    { pivot: [3, 2.2, -112], length: 3.2, speed: -1.7 },
-  ],
+  spinners: [{ pivot: [-3, 3.4, -58], length: 3.2, speed: 1.5 }],
   searchlights: [
     { from: [-2.6, -69], to: [2.6, -69], y: 3.4, radius: 1.1, period: 5 },
-    { from: [-2.6, -120], to: [2.6, -120], y: 6.0, radius: 1.1, period: 4.5 },
+    { from: [-2.6, -110.3], to: [2.6, -110.3], y: 2.2, radius: 1.1, period: 4.2 },
   ],
   coins: [
     [2, 0.8, -1],
@@ -92,17 +96,16 @@ export const ch1LostKitten: Mission = {
     [0, 4.2, -63.5],
     [-2, 4.2, -70],
     [4, 2.4, -78],
-    [1.5, 3.0, -85],
-    [2, 3.0, -99],
-    [0, 3.0, -104.5],
-    [-2, 3.0, -112],
-    [0, 6.8, -121],
-    [-0.5, 5.4, -128.5],
+    [-1.5, 3.0, -97.3],
+    [2, 3.0, -108],
+    [-2, 3.0, -122],
+    [-0.5, 3.8, -136.5],
   ],
   guards: [
     { from: [-3.5, -25], to: [3, -25], speed: 1.6 },
     { from: [-1, -77], to: [5, -77], speed: 2 },
-    { from: [-2.5, -99.5], to: [2.5, -99.5], speed: 1.9 },
+    { from: [-2.5, -97.8], to: [2.5, -97.8], speed: 1.8 },
+    { from: [-2.5, -124.4], to: [2.5, -124.4], speed: 2 },
   ],
   checkpoints: [
     [0, 0, 2],
@@ -110,11 +113,11 @@ export const ch1LostKitten: Mission = {
     [0, 0.2, -37],
     [0.8, 3.4, -55.6],
     [2, 1.6, -75],
-    [0, 2.2, -97],
-    [0, 2.2, -111],
-    [0, 6.0, -119],
+    [0, 2.2, -95.6],
+    [0, 2.2, -107.6],
+    [0, 2.2, -120.6],
   ],
-  goal: [1.8, 4.6, -128.5],
+  goal: [1.4, 3.0, -136.4],
   route: [
     { to: [1, 0.6, -7] },
     { to: [-2.5, 1.4, -12.5] },
@@ -130,13 +133,14 @@ export const ch1LostKitten: Mission = {
     { to: [0, 3.4, -69] },
     { to: [2, 1.6, -77] },
     { to: [1.2, 2.2, -84.5] },
-    { to: [0, 2.2, -87.4] },
-    { ride: 1 },
-    { to: [0, 2.2, -98.5] },
-    { to: [0, 2.2, -101.4] },
-    { to: [0, 2.2, -111] },
-    { to: [0, 2.7, -115.8], jumpAt: 1.8, bounce: true },
-    { to: [0, 6.0, -120] },
-    { to: [1.8, 4.6, -128.5] },
+    { to: [0, 2.2, -87.2] },
+    { wait: 'blink', index: 0 },
+    { to: [0, 2.2, -95.6] },
+    { to: [0, 2.2, -107.6] },
+    { to: [0, 2.2, -114] },
+    { wait: 'blink', index: 4 },
+    { to: [0, 2.2, -120.6] },
+    { to: [0.5, 2.2, -127] },
+    { to: [1.4, 3.0, -136.4] },
   ],
 };

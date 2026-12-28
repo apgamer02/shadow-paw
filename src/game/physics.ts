@@ -8,6 +8,10 @@ export interface Box {
   max: Vec3;
   /** Landing on this box launches Miko upward at this speed (a bouncy awning). */
   bounce?: number;
+  /** A conveyor belt: standing on it pushes Miko this fast (x, z). */
+  push?: [number, number];
+  /** A wet, slippery roof: Miko slides and needs time to speed up, slow down and turn. */
+  slippery?: boolean;
   /** A wall with glowing paw marks. With the Wall Run power, Miko can run along its side without falling. */
   runWall?: boolean;
 }
@@ -49,6 +53,8 @@ export interface MoveInput {
   sprint?: boolean;
   /** Extra speed multiplier, used for the pounce-dash. Lets the input go past full speed. */
   boost?: number;
+  /** A wind gust blowing Miko along (x, z), in the air and on the ground. */
+  wind?: [number, number];
 }
 
 export const PHYS = {
@@ -74,6 +80,8 @@ export const PHYS = {
   wallRunTime: 1.6,
   /** Miko sticks to a run-wall when her side is this close to it. */
   wallReach: 0.7,
+  /** How quickly Miko gets a grip on a slippery roof (higher = less slide). */
+  slipGrip: 2.6,
 };
 
 export function makeBody(at: Vec3): Body {
@@ -111,8 +119,26 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
   const ix = len > 1 ? input.x / len : input.x;
   const iz = len > 1 ? input.z / len : input.z;
   const speed = PHYS.speed * (input.sprint ? PHYS.sprintBoost : 1) * (input.boost ?? 1);
-  body.vx = ix * speed;
-  body.vz = iz * speed;
+  let tvx = ix * speed;
+  let tvz = iz * speed;
+  const floor = body.onGround ? body.ground : null;
+  if (floor?.push) {
+    tvx += floor.push[0];
+    tvz += floor.push[1];
+  }
+  if (input.wind) {
+    tvx += input.wind[0];
+    tvz += input.wind[1];
+  }
+  if (floor?.slippery) {
+    // sliding: Miko's speed only slowly turns toward where she wants to go
+    const k = Math.min(1, PHYS.slipGrip * dt);
+    body.vx += (tvx - body.vx) * k;
+    body.vz += (tvz - body.vz) * k;
+  } else {
+    body.vx = tvx;
+    body.vz = tvz;
+  }
 
   if (input.jump) body.jumpBuffer = PHYS.bufferTime;
   if (body.jumpBuffer > 0) {

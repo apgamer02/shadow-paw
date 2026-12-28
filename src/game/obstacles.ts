@@ -7,6 +7,11 @@
 //  - Steam vents: roof grates that puff hot steam every few seconds. Cross between puffs.
 //  - Laser tripwires: Rat Gang alarm beams that slide up and down. Run under or jump over.
 //  - Swinging signs: an old shop sign on a chain swinging across the path. Time your run.
+//  - Neon tiles: glowing tiles over a gap that switch on and off. They blink before they go out.
+//  - Conveyor belts: moving walkways over a gap that push Miko sideways or backwards.
+//  - Wind blowers: big fans that blow Miko sideways while the leaves fly. Cross when the wind stops.
+//  - Flower pots: a sleepy pigeon knocks pots off a high shelf. A shadow grows where one will land.
+//  - Rolling barrels: Rat Gang barrels roll across the roof. Jump over them.
 import type { Body, Box, Vec3 } from './physics';
 import { PHYS } from './physics';
 
@@ -92,7 +97,73 @@ export interface Swing {
   period: number;
 }
 
+export interface Blink {
+  x: number;
+  z: number;
+  size: number;
+  top: number;
+  period: number;
+  /** Part of the cycle (0..1) the tile is lit, starting at the beginning of the cycle. */
+  on: number;
+  /** Shift in seconds, so tiles can take turns. */
+  offset: number;
+}
+
+export interface Belt {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  top: number;
+  /** How fast it carries Miko (x, z). */
+  push: [number, number];
+}
+
+export interface Gust {
+  /** The area the wind blows through. */
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  /** Bottom and top of the windy area. */
+  y: number;
+  height: number;
+  /** Wind speed (x, z). */
+  push: [number, number];
+  period: number;
+  /** Part of the cycle (0..1) the wind blows, at the start of the cycle. */
+  on: number;
+  offset: number;
+}
+
+export interface Pot {
+  /** Where it lands. */
+  x: number;
+  z: number;
+  /** The roof (or belt) height it lands on. */
+  y: number;
+  period: number;
+  offset: number;
+}
+
+export interface Barrel {
+  /** The barrels roll from here to there, again and again. */
+  from: [number, number];
+  to: [number, number];
+  /** Roof height. */
+  y: number;
+  /** Seconds for one barrel to roll across. */
+  period: number;
+  /** How many barrels are rolling at once, evenly spaced. */
+  count: number;
+}
+
 export interface ObstacleData {
+  blinks?: Blink[];
+  belts?: Belt[];
+  gusts?: Gust[];
+  pots?: Pot[];
+  barrels?: Barrel[];
   vents?: Vent[];
   lasers?: Laser[];
   swings?: Swing[];
@@ -103,7 +174,21 @@ export interface ObstacleData {
   searchlights?: Searchlight[];
 }
 
-export type ObstacleEvent = 'fan' | 'spotted' | 'steam' | 'laser' | 'swing';
+export type ObstacleEvent = 'fan' | 'spotted' | 'steam' | 'laser' | 'swing' | 'pot' | 'barrel';
+
+/** Seconds a neon tile blinks before it goes out. */
+export const BLINK_WARN = 0.7;
+/** Seconds the leaves fly before the wind starts. */
+export const GUST_WARN = 0.7;
+/** Seconds a flower pot falls (its shadow grows for this long). */
+export const POT_FALL = 1.1;
+/** A pot hits Miko this close to where it lands. */
+export const POT_RADIUS = 0.75;
+/** Barrel size (lying on its side). */
+export const BARREL_RADIUS = 0.38;
+
+/** Where in its cycle (0 up to 1) something with a period and an offset is. */
+export const cyclePhase = (time: number, period: number, offset: number): number => ((((time + offset) % period) + period) % period) / period;
 
 /** Seconds of warning hiss before a vent blows. */
 export const VENT_WARN = 0.6;
@@ -159,8 +244,16 @@ export class Obstacles {
   readonly crumbles: CrumbleState[];
   /** Seconds since each bouncer last launched Miko (for the squash animation). */
   readonly bounceAge: number[];
+  readonly blinkBoxes: Box[];
+  readonly beltBoxes: Box[];
+  /** The wind blowing on Miko right now, if any. Pass it to step(). */
+  wind: [number, number] | undefined;
+  private potPhase: number[];
 
   constructor(readonly data: ObstacleData) {
+    this.blinkBoxes = (data.blinks ?? []).map(() => ({ min: [0, 0, 0], max: [0, 0, 0] }));
+    this.beltBoxes = (data.belts ?? []).map((b) => ({ min: [b.x - b.w / 2, b.top - 0.3, b.z - b.d / 2], max: [b.x + b.w / 2, b.top, b.z + b.d / 2], push: b.push }));
+    this.potPhase = (data.pots ?? []).map(() => 0);
     this.moverBoxes = (data.movers ?? []).map(() => ({ min: [0, 0, 0], max: [0, 0, 0] }));
     this.bouncerBoxes = (data.bouncers ?? []).map((b) => ({
       min: [b.x - b.w / 2, b.base, b.z - b.d / 2],
@@ -174,6 +267,8 @@ export class Obstacles {
 
   reset(): void {
     this.time = 0;
+    this.wind = undefined;
+    this.potPhase = (this.data.pots ?? []).map((p) => cyclePhase(0, p.period, p.offset));
     this.crumbles.forEach((c) => Object.assign(c, { stood: 0, drop: 0, gone: 0 }));
     this.place();
   }
@@ -215,6 +310,54 @@ export class Obstacles {
     return Math.sin((2 * Math.PI * this.time) / s.period) * s.amplitude;
   }
 
+  /** Where neon tile i is in its cycle: lit from 0 up to its "on" part. */
+  blinkPhase(i: number): number {
+    const b = this.data.blinks![i];
+    return cyclePhase(this.time, b.period, b.offset);
+  }
+
+  /** 1 = lit and solid, between 0 and 1 = blinking (still solid), 0 = gone. */
+  blinkState(i: number): number {
+    const b = this.data.blinks![i];
+    const t = this.blinkPhase(i) * b.period;
+    const onFor = b.on * b.period;
+    if (t >= onFor) return 0;
+    if (t > onFor - BLINK_WARN) return 0.5;
+    return 1;
+  }
+
+  gustPhase(i: number): number {
+    const g = this.data.gusts![i];
+    return cyclePhase(this.time, g.period, g.offset);
+  }
+
+  /** 1 = blowing, between 0 and 1 = leaves flying (wind coming), 0 = calm. */
+  gustState(i: number): number {
+    const g = this.data.gusts![i];
+    const t = this.gustPhase(i) * g.period;
+    if (t < g.on * g.period) return 1;
+    if (t > g.period - GUST_WARN) return (t - (g.period - GUST_WARN)) / GUST_WARN * 0.99;
+    return 0;
+  }
+
+  /** 0..1 while a flower pot falls (1 = landing), otherwise 0. */
+  potFall(i: number): number {
+    const p = this.data.pots![i];
+    const left = (1 - cyclePhase(this.time, p.period, p.offset)) * p.period;
+    return left < POT_FALL ? 1 - left / POT_FALL : 0;
+  }
+
+  /** Where every barrel of lane i is (x, z), and how far along it is (0..1). */
+  barrelPoints(i: number): [number, number, number][] {
+    const b = this.data.barrels![i];
+    const pts: [number, number, number][] = [];
+    for (let k = 0; k < b.count; k++) {
+      const t = cyclePhase(this.time, b.period, (k * b.period) / b.count);
+      pts.push([b.from[0] + (b.to[0] - b.from[0]) * t, b.from[1] + (b.to[1] - b.from[1]) * t, t]);
+    }
+    return pts;
+  }
+
   searchlightCenter(i: number): [number, number] {
     const s = this.data.searchlights![i];
     const t = moverPhase(this.time, s.period);
@@ -227,11 +370,12 @@ export class Obstacles {
       const y = c.gone > 0 ? -100 : c.data.top - c.drop;
       topBox([c.data.x, y, c.data.z], [c.data.size, 0.35, c.data.size], c.box);
     }
+    (this.data.blinks ?? []).forEach((b, i) => topBox([b.x, this.blinkState(i) > 0 ? b.top : -100, b.z], [b.size, 0.25, b.size], this.blinkBoxes[i]));
   }
 
   /** Every solid box that moves or changes. Add these to the buildings when moving Miko. */
   boxes(): Box[] {
-    return [...this.moverBoxes, ...this.bouncerBoxes, ...this.crumbles.map((c) => c.box)];
+    return [...this.moverBoxes, ...this.bouncerBoxes, ...this.crumbles.map((c) => c.box), ...this.blinkBoxes, ...this.beltBoxes];
   }
 
   /**
@@ -301,6 +445,26 @@ export class Obstacles {
     (this.data.searchlights ?? []).forEach((s, i) => {
       const [cx, cz] = this.searchlightCenter(i);
       if (Math.hypot(body.x - cx, body.z - cz) < s.radius && Math.abs(body.y - s.y) < 0.6) events.push('spotted');
+    });
+
+    // wind blowers
+    this.wind = undefined;
+    (this.data.gusts ?? []).forEach((g, i) => {
+      if (this.gustState(i) === 1 && Math.abs(body.x - g.x) < g.w / 2 && Math.abs(body.z - g.z) < g.d / 2 && body.y > g.y - 0.5 && body.y < g.y + g.height) this.wind = g.push;
+    });
+
+    // flower pots: hit when one lands right where Miko is
+    (this.data.pots ?? []).forEach((p, i) => {
+      const ph = cyclePhase(this.time, p.period, p.offset);
+      const landed = ph < this.potPhase[i];
+      this.potPhase[i] = ph;
+      if (landed && Math.hypot(body.x - p.x, body.z - p.z) < POT_RADIUS && body.y < p.y + 1.6 && body.y > p.y - 0.5) events.push('pot');
+    });
+
+    // rolling barrels
+    (this.data.barrels ?? []).forEach((b, i) => {
+      for (const [x, z] of this.barrelPoints(i))
+        if (Math.hypot(body.x - x, body.z - z) < BARREL_RADIUS + 0.3 && body.y < b.y + BARREL_RADIUS * 2 - 0.05 && body.y > b.y - 0.3) events.push('barrel');
     });
     return events;
   }
