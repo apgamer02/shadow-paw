@@ -214,3 +214,25 @@ kbd.wide { min-width: 90px; }
 .boss-bar { height: 18px !important; }
 .pop { position: fixed; left: 0; top: 0; pointer-events: none; font: 900 26px system-ui, sans-serif; text-shadow: 0 2px 0 #000, 0 0 10px rgba(0,0,0,0.6); white-space: nowrap; z-index: 5; }
 .pop.big { font-size: 36px; }
+
+/* feedback */
+#feedback { z-index: 20; justify-content: center; background: rgba(4, 6, 20, 0.6); }
+#feedback textarea, #feedback input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 16px;
+  padding: 10px;
+  margin-bottom: 8px;
+  color: var(--ink);
+  background: rgba(10, 12, 32, 0.9);
+  border: 2px solid rgba(34, 230, 255, 0.5);
+  touch-action: auto;
+}
+.fb-kinds { margin-bottom: 12px; }
+.fb-kinds .btn { min-height: 40px; padding: 6px 12px; font-size: 15px; }
+.fb-kinds .btn.on { background: var(--hot); color: #160016; box-shadow: 0 0 16px rgba(255, 46, 136, 0.6); }
+.fb-note { font-size: 14px; color: var(--cyan); }
+.fb-link { margin: 14px 0 0; }
+.btn.small { min-height: 38px; padding: 6px 14px; font-size: 15px; }
+.fb-hud { right: calc(max(16px, env(safe-area-inset-right)) + min(40vw, 260px) + 56px); }

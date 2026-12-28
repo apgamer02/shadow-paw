@@ -26,6 +26,8 @@ export class Input {
 
   constructor(private stickEl: HTMLElement, private knobEl: HTMLElement, jumpBtn: HTMLElement, swipeBtn: HTMLElement, runBtn: HTMLElement) {
     addEventListener('keydown', (e) => {
+      // typing in a text box (the feedback form) is not playing
+      if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
       if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') e.preventDefault();
       if ((e.code === 'Space' || e.code === 'KeyJ') && !e.repeat) this.jumpQueued = true;
       if ((e.code === 'KeyF' || e.code === 'KeyK') && !e.repeat) {

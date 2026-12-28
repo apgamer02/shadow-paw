@@ -138,7 +138,7 @@ Sneak, rescue, delivery, help the city, boss, race the sun.
 Explore the city, glide, do tricks, find coins, secrets and animals to photograph.
 
 ## Kid-safety rules
-No ads, no chat, no data collection, no real names. Cartoon action only: nobody gets hurt, bosses get dizzy and give up.
+No ads, no chat, no data collection, no real names. Feedback goes through a grown-up and GitHub (see docs/FEEDBACK.md). Cartoon action only: nobody gets hurt, bosses get dizzy and give up.
 Getting caught sends Miko back to the last checkpoint.
 
 ## Status

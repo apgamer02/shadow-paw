@@ -8,6 +8,7 @@ Read these too:
 - `docs/STORY.md`: the story, chapters, bosses, power chain and difficulty modes. The source of truth for game content.
 - `docs/ART_STYLE.md`: the "Blocky + night glow" look. Every new model must follow it.
 - `docs/ROADMAP.md`: what to build next, in order. Pick work from here unless you were given a specific task.
+- `docs/FEEDBACK.md`: how players send feedback, and how to sweep it. Sweep open `feedback` issues before roadmap work.
 
 ## Commands
 
@@ -33,6 +34,7 @@ npm run check     # typecheck + tests + build. Must pass before every pull reque
 | `preview.html`, `src/preview.ts` | Close-up character preview for `npm run dev`. |
 | `src/game/obstacle-view.ts`, `src/game/fx.ts` | Obstacle models and particle effects. |
 | `src/engine/audio.ts` | Sound effects made in code (no sound files). |
+| `src/game/feedback.ts` | Player feedback: cleaning out personal details, the grown-up check, the GitHub issue link. No graphics. |
 | `src/game/progress.ts` | Saves progress on the device only. |
 | `src/game/style.ts` | Colors, materials and the `block()` helper for the art style. |
 | `src/game/characters.ts` | Miko, kittens, Rat Gang lookouts, coins. |
@@ -48,6 +50,8 @@ Keep game rules in files with no graphics code, so they can be tested. Keep cont
 1. **Kid safety comes first.** This game is played by children.
    - No ads, no in-app purchases, no chat, no accounts, no analytics or tracking, no collecting names, emails or other personal data.
    - No network calls at runtime. The game must work fully offline after the first load. No external fonts, CDNs or images from other sites.
+   - Feedback (the 💬 button) is the one way out: a grown-up check, then the grown-up's browser opens a pre-filled GitHub issue
+     they choose to submit. The game sends nothing itself, and `src/game/feedback.ts` strips personal details. Keep it that way.
    - Cartoon action only. Nobody gets hurt: bosses get dizzy and give up. Nothing scary, gory or mean. Kind, simple language.
 2. **Follow the story and art style docs.** New bosses, powers and chapters must fit the story and power chain there. Update the doc in the same pull request when you add to it.
 3. **Small, focused pull requests.** One feature or fix per pull request. Never push to `main`; it is protected.
