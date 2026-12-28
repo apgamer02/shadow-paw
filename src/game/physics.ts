@@ -8,6 +8,8 @@ export interface Box {
   max: Vec3;
   /** Landing on this box launches Miko upward at this speed (a bouncy awning). */
   bounce?: number;
+  /** A wall with glowing paw marks. With the Wall Run power, Miko can run along its side without falling. */
+  runWall?: boolean;
 }
 
 export interface Body {
@@ -30,6 +32,10 @@ export interface Body {
   bounced: boolean;
   /** Set for one step when Miko landed. Holds the falling speed, for effects. */
   landedSpeed: number;
+  /** True while Miko is running along a wall (Wall Run power). */
+  onWall: boolean;
+  /** Seconds spent on walls since Miko last stood on something. */
+  wallTime: number;
 }
 
 export interface MoveInput {
@@ -64,10 +70,23 @@ export const PHYS = {
   bufferTime: 0.15,
   /** Physics runs in small, equal steps so every jump is the same, whatever the frame rate. */
   fixedStep: 1 / 120,
+  /** How long Miko can run along walls before she has to land (Wall Run power). */
+  wallRunTime: 1.6,
+  /** Miko sticks to a run-wall when her side is this close to it. */
+  wallReach: 0.7,
 };
 
 export function makeBody(at: Vec3): Body {
-  return { x: at[0], y: at[1], z: at[2], vx: 0, vy: 0, vz: 0, onGround: false, jumpsUsed: 0, coyote: 0, jumpBuffer: 0, ground: null, bounced: false, landedSpeed: 0 };
+  return { x: at[0], y: at[1], z: at[2], vx: 0, vy: 0, vz: 0, onGround: false, jumpsUsed: 0, coyote: 0, jumpBuffer: 0, ground: null, bounced: false, landedSpeed: 0, onWall: false, wallTime: 0 };
+}
+
+/** Is Miko right next to the side of a run-wall, at a height where she can run on it? */
+export function touchingRunWall(x: number, z: number, y: number, boxes: Box[]): Box | null {
+  for (const b of boxes) {
+    if (!b.runWall) continue;
+    if (insideXZ(b, x, z, PHYS.wallReach) && y < b.max[1] - 0.4 && y + PHYS.height > b.min[1]) return b;
+  }
+  return null;
 }
 
 /** Tallest jump Miko can make, in world units. Useful for level design checks. */
@@ -87,7 +106,7 @@ function blocked(x: number, z: number, y: number, boxes: Box[]): boolean {
  * Move a body one step.
  * @param maxJumps 1 = normal jump. 2 = double jump (the power Miko wins from Brutus).
  */
-export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], maxJumps = 1): void {
+export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], maxJumps = 1, wallRun = false): void {
   const len = Math.hypot(input.x, input.z);
   const ix = len > 1 ? input.x / len : input.x;
   const iz = len > 1 ? input.z / len : input.z;
@@ -120,7 +139,25 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
   const nz = body.z + body.vz * dt;
   if (!blocked(body.x, nz, body.y, boxes)) body.z = nz;
 
-  body.vy += PHYS.gravity * dt;
+  // WALL RUN: in the air, running next to a run-wall, Miko runs along it instead of falling (for a short time)
+  const wasOnWall = body.onWall;
+  body.onWall =
+    wallRun &&
+    !body.onGround &&
+    body.wallTime < PHYS.wallRunTime &&
+    Math.hypot(body.vx, body.vz) > 1 &&
+    touchingRunWall(body.x, body.z, body.y, boxes) !== null;
+  if (body.onWall) {
+    body.wallTime += dt;
+    // rising slows down, then she holds her height
+    body.vy = body.vy > 0 ? body.vy + PHYS.gravity * 0.5 * dt : 0;
+    // she can jump off the wall (and double jump after)
+    body.jumpsUsed = 0;
+    body.coyote = PHYS.coyoteTime;
+  } else {
+    if (wasOnWall) body.coyote = PHYS.coyoteTime;
+    body.vy += PHYS.gravity * dt;
+  }
   let ny = body.y + body.vy * dt;
   let landed = false;
   let support: Box | null = null;
@@ -160,6 +197,8 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
   body.ground = support;
   if (landed) {
     body.jumpsUsed = 0;
+    body.wallTime = 0;
+    body.onWall = false;
     body.coyote = PHYS.coyoteTime;
   } else {
     body.coyote = Math.max(0, body.coyote - dt);

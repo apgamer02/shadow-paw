@@ -369,6 +369,9 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
   const plankMat = new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.8 });
   // soft, calm glow: visible enough to show where you can land, not so bright it dazzles
   const edgeMat = new THREE.MeshStandardMaterial({ color: 0x2a6f80, emissive: PALETTE.landable, emissiveIntensity: 0.38, roughness: 0.6 });
+  // Wall Run walls: darker brick, and calm purple paw marks (different from the cyan "you can land here" edges)
+  const brickMat = facadeMaterial(0x3a2a4a, 0, 105, 0.25, 0.06);
+  const pawMat = new THREE.MeshStandardMaterial({ color: 0x5a3a8a, emissive: 0xb07cff, emissiveIntensity: 1.7, roughness: 0.6 });
   const pathWalls = [
     facadeMaterial(0x4a3f7a, 0, 101, 1.25),
     facadeMaterial(0x2f4d7a, 1, 102, 1.25),
@@ -380,6 +383,26 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
       const n = Math.max(2, Math.round(r.d / 0.6));
       for (let k = 0; k < n; k++) staticMesh(scene, new THREE.BoxGeometry(r.w, 0.16, r.d / n - 0.04), plankMat, [r.x, r.top - 0.08, r.z - r.d / 2 + (k + 0.5) * (r.d / n)], true);
       for (const sx of [-1, 1]) sblock(scene, [0.05, 0.05, r.d], edgeMat, [r.x + sx * (r.w / 2 + 0.02), r.top + 0.02, r.z]);
+      return;
+    }
+    if (r.kind === 'wall') {
+      // a tall brick wall with a row of glowing purple paw marks on each side: the Wall Run walls
+      const height = r.top - STREET_Y;
+      staticMesh(scene, tiledBox(r.w, height, r.d, FACADE_TILE), brickMat, [r.x, r.top - height / 2, r.z], true, true);
+      sblock(scene, [r.w + 0.12, 0.18, r.d + 0.12], mat(0x3a2f55), [r.x, r.top + 0.09, r.z], true);
+      for (const sx of [-1, 1]) {
+        const fx = r.x + sx * (r.w / 2 + 0.012);
+        // a soft glowing stripe at running height, with paw prints along it
+        sblock(scene, [0.02, 0.06, r.d - 0.4], pawMat, [fx, r.top - 2.2, r.z]);
+        sblock(scene, [0.02, 0.06, r.d - 0.4], pawMat, [fx, r.top - 3.6, r.z]);
+        sblock(scene, [0.03, 0.05, r.d + 0.1], pawMat, [fx, r.top + 0.02, r.z]);
+        for (let k = 0; k < Math.floor(r.d / 1.2); k++) {
+          const z = r.z - r.d / 2 + 0.8 + k * 1.2;
+          const y = r.top - 3.0 + (k % 2) * 0.25;
+          sblock(scene, [0.02, 0.32, 0.38], pawMat, [fx, y, z]);
+          for (const [dy, dz] of [[0.27, -0.19], [0.35, -0.065], [0.35, 0.065], [0.27, 0.19]]) sblock(scene, [0.02, 0.12, 0.12], pawMat, [fx, y + dy, z + dz]);
+        }
+      }
       return;
     }
     // the wall stops just under the roof surface, so the two never fight over the same spot (that caused flicker)
@@ -424,11 +447,35 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
   const crateMat = new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.8 });
   const crateTrim = mat(0x5a3a22);
   for (const c of mission.crates ?? []) {
-    const top = roofUnder(mission.roofs, c.x, c.z)?.top ?? 0;
-    staticMesh(scene, topTiledBox(c.size, c.size, c.size, c.size), crateMat, [c.x, top + c.size / 2, c.z], true);
-    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) sblock(scene, [0.12, c.size + 0.02, 0.12], crateTrim, [c.x + (sx * c.size) / 2, top + c.size / 2, c.z + (sz * c.size) / 2], true);
-    sblock(scene, [c.size + 0.02, 0.12, c.size + 0.02], crateTrim, [c.x, top + c.size, c.z], true);
-    sblock(scene, [c.size + 0.02, 0.12, c.size + 0.02], crateTrim, [c.x, top + 0.06, c.z], true);
+    const base = roofUnder(mission.roofs, c.x, c.z)?.top ?? 0;
+    // a tower is a stack of crates; one crate when it has no height
+    const total = c.height ?? c.size;
+    const n = Math.max(1, Math.round(total / c.size));
+    const h = total / n;
+    for (let k = 0; k < n; k++) {
+      const top = base + k * h;
+      // each crate in a stack is turned a little, so it looks piled up by hand
+      const g = new THREE.Group();
+      g.position.set(c.x, top, c.z);
+      g.rotation.y = k === 0 ? 0 : (k % 2 ? 0.07 : -0.05);
+      const box = new THREE.Mesh(topTiledBox(c.size, h, c.size, c.size), crateMat);
+      box.position.y = h / 2;
+      box.castShadow = box.receiveShadow = true;
+      g.add(box);
+      for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, h + 0.02, 0.12), crateTrim);
+        post.position.set((sx * c.size) / 2, h / 2, (sz * c.size) / 2);
+        g.add(post);
+      }
+      for (const y of [h - 0.06, 0.06]) {
+        const rim = new THREE.Mesh(new THREE.BoxGeometry(c.size + 0.02, 0.12, c.size + 0.02), crateTrim);
+        rim.position.y = y;
+        g.add(rim);
+      }
+      scene.add(g);
+    }
+    // the top of a tall tower gets a soft landable edge, so you can see you can stand there
+    if (n > 1) addLandableEdges(scene, { x: c.x, z: c.z, w: c.size, d: c.size, top: base + total }, edgeMat);
   }
 
   batchStatic(scene);

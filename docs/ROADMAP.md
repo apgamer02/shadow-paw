@@ -13,12 +13,12 @@ Work top to bottom. Each line is about one pull request. Items marked (major) ne
 - [x] Mission 2 "Brutus the Guard Dog": steam vents, laser tripwire, lookout, the Brutus boss fight with crates, the Clan Scroll that teaches Double Jump, then high roofs, a swinging sign and a wide gap that need it.
 - [x] Mission select on the menu and a "Next mission" button.
 - [x] Brutus fight redone as cat vs dog: visible moods, hiding behind crates, claw combos, pounce counter, crate crashes, health and anger bars, damage numbers.
-- [ ] **Next up:** Mission 3 with Boss 2, Squeaks the Rat Scout on the water tower (needs Double Jump). Wins Wall Run. (major: new boss)
+- [x] Mission 3 with Boss 2, Squeaks the Rat Scout on crate towers (needs Double Jump). Wins Wall Run: glowing paw-mark walls Miko runs along.
 - [ ] Hide in shadows: dark zones where lookouts cannot see Miko (sneaking).
 - [ ] Lookouts with a short vision cone instead of only a danger ring.
 - [ ] Grandma Owl character on the first roof who gives the hint in a speech bubble.
 - [ ] Mission 2: rescue three kittens across a wider set of roofs.
-- [ ] Boss 2: Squeaks the Rat Scout on the water tower, needs Double Jump. Wins Wall Run. (major: new boss)
+- [x] Boss 2: Squeaks the Rat Scout flings acorns (red target rings); double jump onto his tower to make him panic, then claw him.
 - [ ] Mission select screen showing finished missions and best coins (data is already saved by `progress.ts`).
 - [ ] Sound effects and music made in code or with free-to-use (CC0) sounds bundled in the repo.
 

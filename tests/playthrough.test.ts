@@ -14,6 +14,7 @@ describe('robot playthrough', () => {
     it(`${m.id} can be finished by following its route`, () => {
       const statics = missionBoxes(m.roofs, m.crates);
       let maxJumps = m.startPowers?.includes('doubleJump') ? 2 : 1;
+      let wallRun = !!m.startPowers?.includes('wallRun');
       const obs = new Obstacles(m);
       const body = makeBody(m.start);
       const log: string[] = [];
@@ -21,7 +22,7 @@ describe('robot playthrough', () => {
 
       const tick = (x: number, z: number, jump: boolean) => {
         if (obs.update(DT, body).includes('fan')) fanHits++;
-        step(body, { x, z, jump }, DT, [...statics, ...obs.boxes()], maxJumps);
+        step(body, { x, z, jump }, DT, [...statics, ...obs.boxes()], maxJumps, wallRun);
         expect(hasFallen(body), `fell; last steps: ${log.slice(-3).join(' | ')}`).toBe(false);
       };
 
@@ -44,7 +45,8 @@ describe('robot playthrough', () => {
         return Math.min(edgeX, edgeZ) < 0.35;
       };
 
-      const runTo = (tx: number, ty: number, tz: number, opts: { jumpAt?: number; bounce?: boolean; double?: boolean } = {}) => {
+      const runTo = (tx: number, ty: number, tz: number, opts: { jumpAt?: number; bounce?: boolean; double?: boolean; wall?: boolean } = {}) => {
+        let wasOnWall = false;
         for (let f = 0; f < 120 * 20; f++) {
           const dx = tx - body.x;
           const dz = tz - body.z;
@@ -54,7 +56,10 @@ describe('robot playthrough', () => {
           const k = len > 0.05 ? Math.min(1, len / 0.3) / len : 0;
           // second jump near the top of the first one, if the target is still higher or far away
           const second = !!opts.double && !body.onGround && body.jumpsUsed === 1 && body.vy < 1.5 && (ty > body.y - 0.2 || len > 2);
-          tick(dx * k, dz * k, second || wantsJump(dx / (len || 1), dz / (len || 1), tx, tz, opts.jumpAt));
+          // leap off the end of a run-wall
+          const offWall = !!opts.wall && wasOnWall && !body.onWall && !body.onGround;
+          wasOnWall = body.onWall;
+          tick(dx * k, dz * k, offWall || second || wantsJump(dx / (len || 1), dz / (len || 1), tx, tz, opts.jumpAt));
         }
         throw new Error(`could not reach ${tx},${ty},${tz}; Miko is at ${body.x.toFixed(2)},${body.y.toFixed(2)},${body.z.toFixed(2)}`);
       };
@@ -65,6 +70,7 @@ describe('robot playthrough', () => {
           // the boss fight itself is tested in boss.test.ts; here Miko wins and learns the reward
           expect(m.boss, 'a defeatBoss step needs a boss').toBeDefined();
           if (m.boss!.reward === 'doubleJump') maxJumps = 2;
+          if (m.boss!.reward === 'wallRun') wallRun = true;
           continue;
         }
         if ('ride' in s) {

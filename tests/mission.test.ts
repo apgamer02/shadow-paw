@@ -85,7 +85,15 @@ describe('every mission can be played', () => {
       it('puts coins above a roof, within jump reach', () => {
         for (const [x, y, z] of m.coins) {
           const tile = (m.crumbles ?? []).find((c) => Math.abs(x - c.x) <= c.size / 2 && Math.abs(z - c.z) <= c.size / 2);
-          const top = tile?.top ?? roofUnder(m.roofs, x, z)?.top;
+          const tower = (m.crates ?? []).find((c) => Math.abs(x - c.x) <= c.size / 2 && Math.abs(z - c.z) <= c.size / 2);
+          const towerTop = tower ? (roofUnder(m.roofs, tower.x, tower.z)?.top ?? 0) + (tower.height ?? tower.size) : undefined;
+          // a coin floating beside a Wall Run wall is collected while running along the wall
+          const wall = m.roofs.find((r) => r.kind === 'wall' && Math.abs(x - r.x) < r.w / 2 + 1 && Math.abs(z - r.z) <= r.d / 2);
+          if (wall) {
+            expect(y, `wall coin at ${x},${z}`).toBeLessThan(wall.top - 0.4);
+            continue;
+          }
+          const top = tile?.top ?? towerTop ?? roofUnder(m.roofs, x, z)?.top;
           expect(top, `coin at ${x},${z}`).toBeDefined();
           expect(y).toBeGreaterThan(top!);
           expect(y - top!).toBeLessThan(maxJumpHeight() + 1);
