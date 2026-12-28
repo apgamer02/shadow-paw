@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MISSIONS } from '../src/data/levels';
 import { missionBoxes } from '../src/data/levels/types';
 import { distToSegment, moverPhase, Obstacles, POT_FALL, PRESS_UP } from '../src/game/obstacles';
-import { hasFallen, hookInReach, makeBody, PHYS, step, type Box } from '../src/game/physics';
+import { hasFallen, hookInReach, makeBody, PHYS, step, WATER_GROUND, type Box } from '../src/game/physics';
 
 const DT = 1 / 120;
 const inside = (b: Box, x: number, z: number) => x >= b.min[0] && x <= b.max[0] && z >= b.min[2] && z <= b.max[2];
@@ -19,6 +19,8 @@ describe('robot playthrough', () => {
       const allHooks = [...(m.hooks ?? []), ...obs.hookPoints];
       let hooks = m.startPowers?.includes('grapplingYarn') ? allHooks : [];
       let glide = !!m.startPowers?.includes('glideCape');
+      let splash = !!m.startPowers?.includes('splashDash');
+      let waterRuns = 0;
       const body = makeBody(m.start);
       const log: string[] = [];
       let fanHits = 0;
@@ -52,7 +54,10 @@ describe('robot playthrough', () => {
         const hadHook = body.grapple;
         const wasGliding = body.gliding;
         const hadZip = body.zip;
-        step(body, { x, z, jump, wind: obs.wind, lift: obs.lift }, DT, [...statics, ...obs.boxes()], maxJumps, wallRun, hooks, glide, m.ziplines ?? []);
+        const wasOnWater = body.ground === WATER_GROUND;
+        step(body, { x, z, jump, wind: obs.wind, lift: obs.lift }, DT, [...statics, ...obs.boxes()], maxJumps, wallRun, hooks, glide, m.ziplines ?? [], m.water ? { y: m.water.y, run: splash } : null);
+        if (body.ground === WATER_GROUND && !wasOnWater) waterRuns++;
+        if (m.water) expect(body.y, `fell in the water; last steps: ${log.slice(-3).join(' | ')}`).toBeGreaterThan(m.water.y - 0.3);
         if (body.zip && !hadZip) zips++;
         if (body.grapple && !hadHook) swings++;
         if (body.gliding && !wasGliding) glides++;
@@ -64,6 +69,12 @@ describe('robot playthrough', () => {
       const wantsJump = (dirX: number, dirZ: number, tx: number, tz: number, jumpAt?: number) => {
         if (!body.onGround || !body.ground) return false;
         const dist = Math.hypot(tx - body.x, tz - body.z);
+        // running on water: hop up onto a pier (or a buoy) right in front
+        if (body.ground === WATER_GROUND) {
+          const ax = body.x + dirX * 0.75;
+          const az = body.z + dirZ * 0.75;
+          return [...statics, ...obs.boxes()].some((b) => inside(b, ax, az) && b.max[1] > body.y + 0.1 && b.min[1] < body.y + PHYS.height && b.max[1] < body.y + 2);
+        }
         if (jumpAt !== undefined && dist < jumpAt) return true;
         // a fan blade coming close
         for (let i = 0; i < (m.spinners ?? []).length; i++) {
@@ -128,6 +139,7 @@ describe('robot playthrough', () => {
           if (m.boss!.reward === 'wallRun') wallRun = true;
           if (m.boss!.reward === 'grapplingYarn') hooks = allHooks;
           if (m.boss!.reward === 'glideCape') glide = true;
+          if (m.boss!.reward === 'splashDash') splash = true;
           continue;
         }
         if ('wait' in s) {
@@ -168,6 +180,30 @@ describe('robot playthrough', () => {
           for (f = 0; body.y < s.until && f < 120 * 20; f++) tick(0, 0, false);
           continue;
         }
+        if ('crane' in s) {
+          // wait for the crane's platform to swing close, hop on, ride, and stay in the middle of it
+          let f = 0;
+          const near = (p: [number, number], r: number) => {
+            const c = obs.cranePoint(s.crane);
+            return Math.hypot(c[0] - p[0], c[2] - p[1]) < r;
+          };
+          while (!near(s.at, 0.3) && f++ < 120 * 30) tick(0, 0, false);
+          const box = obs.craneBoxes[s.crane];
+          let jumped = false;
+          for (f = 0; body.ground !== box && f < 120 * 3; f++) {
+            const c = obs.cranePoint(s.crane);
+            const dx = c[0] - body.x;
+            const dz = c[2] - body.z;
+            const len = Math.hypot(dx, dz) || 1;
+            tick(dx / len, dz / len, !jumped && body.onGround && (jumped = true));
+          }
+          expect(body.ground, 'could not hop onto the crane platform').toBe(box);
+          for (f = 0; !near(s.until, 0.4) && f < 120 * 30; f++) {
+            const c = obs.cranePoint(s.crane);
+            tick(Math.max(-1, Math.min(1, (c[0] - body.x) * 2)), Math.max(-1, Math.min(1, (c[2] - body.z) * 2)), false);
+          }
+          continue;
+        }
         if ('ride' in s) {
           const mv = m.movers![s.ride];
           // wait for the platform at our end, step on, ride, step off
@@ -199,6 +235,7 @@ describe('robot playthrough', () => {
       expect(pressHits, 'the robot should be able to time the cheese presses').toBe(0);
       expect(fireworkHits, 'the robot should be able to steer around the fireworks').toBe(0);
       expect(zips, 'zip lines ridden').toBe((m.ziplines ?? []).length);
+      if (m.boss?.reward === 'splashDash') expect(waterRuns, 'runs on water after winning the Splash Dash').toBeGreaterThanOrEqual(2);
       if (m.boss?.reward === 'glideCape') expect(glides, 'glides after winning the Glide Cape').toBeGreaterThanOrEqual(4);
       const walls = m.roofs.filter((r) => r.kind === 'wall').length;
       if (m.boss?.kind !== 'twins') expect(wallsUsed.size, 'walls run on').toBe(walls);
