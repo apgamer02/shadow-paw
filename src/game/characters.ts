@@ -1,7 +1,7 @@
 // Cartoon characters built from smooth shapes (spheres, capsules, cones, tubes).
 // Each one faces +z and stands with its feet at y = 0. Open the game with ?preview to see them up close.
 import * as THREE from 'three';
-import { PALETTE } from './style';
+import { PALETTE, rblock } from './style';
 
 export interface CatModel {
   root: THREE.Group;
@@ -759,5 +759,155 @@ export function makeYarnHook(): THREE.Group {
   const line = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 3, 6), plain(0x9aa3c0));
   line.position.y = 2.1;
   g.add(line);
+  return g;
+}
+
+/** A glowing gear with chunky teeth. Spins in the robot's side and pops out when it overheats. */
+export function makeGear(): THREE.Group {
+  const g = new THREE.Group();
+  const spin = new THREE.Group();
+  spin.name = 'spin';
+  const gold = plain(0xffb52e, 0.9, 0.35, 0.6);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.16, 20), gold);
+  disc.rotation.x = Math.PI / 2;
+  spin.add(disc);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), gold);
+    tooth.position.set(Math.cos(a) * 0.48, Math.sin(a) * 0.48, 0);
+    tooth.rotation.z = a;
+    spin.add(tooth);
+  }
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.22, 12), plain(0x5a3a10, 0, 0.4, 0.5));
+  hub.rotation.x = Math.PI / 2;
+  spin.add(hub);
+  g.add(spin);
+  return g;
+}
+
+export interface RobotModel {
+  root: THREE.Group;
+  /** Wobbles and leans. */
+  body: THREE.Group;
+  legs: THREE.Group[];
+  arms: THREE.Group[];
+  /** Holes in the body where the gears sit (one group per gear, facing out). */
+  sockets: THREE.Group[];
+  gears: THREE.Group[];
+  /** The visor eyes; they glow red when it winds up. */
+  eyes: THREE.MeshStandardMaterial;
+  /** The cheese shell, flashes when a gear comes out. */
+  shell: THREE.MeshStandardMaterial;
+  pilot: TwinModel;
+}
+
+/** Big Cheese's giant robot: a chunky cheese-block body with holes, stompy legs, big fists, a glass dome on top
+ *  with Big Cheese inside, and glowing gears around its middle. About 3.8 tall. */
+export function makeCheeseRobot(gearCount: number, gearOut: number, gearHeight: number): RobotModel {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const shell = new THREE.MeshStandardMaterial({ color: 0xffc23a, roughness: 0.55, emissive: 0xffffff, emissiveIntensity: 0 });
+  const rind = plain(0xe0841a, 0, 0.6);
+  const metal = plain(0x7d86a6, 0, 0.35, 0.7);
+  const darkMetal = plain(0x3a3f57, 0, 0.4, 0.6);
+  const holes = plain(0xc8881a, 0, 0.7);
+  // legs
+  const legs: THREE.Group[] = [];
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.62, 1.25, 0);
+    rblock(leg, [0.55, 1.0, 0.6], metal, [0, -0.5, 0]);
+    rblock(leg, [0.85, 0.32, 1.05], darkMetal, [0, -1.08, 0.12]);
+    root.add(leg);
+    legs.push(leg);
+  }
+  // the cheese block body
+  rblock(body, [2.3, 1.6, 1.9], shell, [0, 2.05, 0], [0, 0, 0], 0.18);
+  rblock(body, [2.36, 0.22, 1.96], rind, [0, 1.3, 0], [0, 0, 0], 0.4);
+  for (const [x, y, z] of [[0.6, 2.4, 0.96], [-0.5, 1.8, 0.96], [0.1, 2.6, 0.96], [-0.75, 2.5, 0.96], [0.75, 1.75, 0.96], [1.16, 2.2, 0.3], [-1.16, 1.9, -0.4]] as const) {
+    const h = ball(body, holes, [x, y, z], [0.16, 0.16, 0.05], [0, Math.abs(x) > 1.1 ? Math.PI / 2 : 0, 0], true);
+    h.castShadow = false;
+  }
+  // visor eyes
+  const eyes = new THREE.MeshStandardMaterial({ color: 0x39ff9c, emissive: 0x39ff9c, emissiveIntensity: 2.2 });
+  rblock(body, [1.4, 0.3, 0.12], darkMetal, [0, 2.45, 0.95]);
+  for (const x of [-0.35, 0.35]) rblock(body, [0.34, 0.14, 0.08], eyes, [x, 2.45, 1.02]);
+  // big arms with fists
+  const arms: THREE.Group[] = [];
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(side * 1.3, 2.5, 0);
+    rblock(arm, [0.4, 0.9, 0.4], metal, [side * 0.12, -0.45, 0]);
+    rblock(arm, [0.62, 0.55, 0.62], shell, [side * 0.12, -1.05, 0.05]);
+    body.add(arm);
+    arms.push(arm);
+  }
+  // glass dome with Big Cheese inside
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.72, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshPhysicalMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.28, roughness: 0.05, transmission: 0.3, depthWrite: false }),
+  );
+  dome.position.y = 2.85;
+  body.add(dome);
+  rblock(body, [1.5, 0.12, 1.5], darkMetal, [0, 2.87, 0]);
+  const pilot = makeBigCheese();
+  pilot.root.position.set(0, 2.9, 0);
+  pilot.root.scale.setScalar(1.05);
+  body.add(pilot.root);
+  // gear sockets around the middle (the gear models are separate, so they can fly off)
+  const sockets: THREE.Group[] = [];
+  const gears: THREE.Group[] = [];
+  for (let k = 0; k < gearCount; k++) {
+    const s = new THREE.Group();
+    const a = (k / gearCount) * Math.PI * 2 + Math.PI / gearCount;
+    s.position.set(Math.sin(a) * gearOut, gearHeight, Math.cos(a) * gearOut);
+    s.rotation.y = a;
+    root.add(s);
+    sockets.push(s);
+    const gear = makeGear();
+    gear.scale.setScalar(0.9);
+    gears.push(gear);
+  }
+  root.traverse((o) => (o.castShadow = o instanceof THREE.Mesh && o !== dome));
+  return { root, body, legs, arms, sockets, gears, eyes, shell, pilot };
+}
+
+/** Big Cheese: the chubby boss of the market rats, with a little gold crown. Built like the Cheese Twins. */
+export function makeBigCheese(): TwinModel {
+  const m = makeCheeseTwin('cheddar');
+  m.coat.color.set(0x6f5a4a);
+  const crown = new THREE.Group();
+  const gold = plain(0xffd23a, 0.8, 0.3, 0.7);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 12, 1, true), gold);
+  crown.add(band);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.1, 6), gold);
+    spike.position.set(Math.cos(a) * 0.14, 0.08, Math.sin(a) * 0.14);
+    crown.add(spike);
+  }
+  crown.position.set(0, 0.36, -0.02);
+  m.head.add(crown);
+  return m;
+}
+
+/** Miko's Glide Cape: a red cloth with a silver paw, folded on her back, spread wide while gliding. */
+export function makeCape(): THREE.Group {
+  const g = new THREE.Group();
+  const cloth = new THREE.MeshPhysicalMaterial({ color: PALETTE.scarf, roughness: 0.6, sheen: 1, sheenColor: 0xff8080, side: THREE.DoubleSide, emissive: PALETTE.scarf, emissiveIntensity: 0.15 });
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.15, 0);
+  shape.lineTo(0.15, 0);
+  shape.lineTo(0.85, -0.9);
+  shape.quadraticCurveTo(0, -0.7, -0.85, -0.9);
+  shape.lineTo(-0.15, 0);
+  const sheet = new THREE.Mesh(new THREE.ShapeGeometry(shape), cloth);
+  sheet.name = 'sheet';
+  sheet.castShadow = true;
+  g.add(sheet);
+  const paw = new THREE.Mesh(new THREE.CircleGeometry(0.1, 16), plain(0xdfe6ee, 0.8, 0.2, 0.9));
+  paw.position.set(0, -0.45, 0.01);
+  sheet.add(paw);
   return g;
 }

@@ -12,7 +12,7 @@ import type { Box } from './physics';
 
 export type BossPhase = 'prowl' | 'angry' | 'charge' | 'dazed' | 'tired' | 'swat' | 'searching' | 'defeated';
 export type BossEvent = 'angry' | 'charge' | 'crash' | 'skid' | 'swat-windup' | 'hit-miko' | 'lost' | 'found' | 'calm' | 'furious';
-export type Power = 'doubleJump' | 'wallRun' | 'grapplingYarn';
+export type Power = 'doubleJump' | 'wallRun' | 'grapplingYarn' | 'glideCape';
 
 /** A tall stack of crates Squeaks the Rat Scout sits on. Too high for one jump: you need the Double Jump. */
 export interface Perch {
@@ -25,7 +25,7 @@ export interface Perch {
 }
 
 export interface BossData {
-  kind: 'brutus' | 'squeaks' | 'twins';
+  kind: 'brutus' | 'squeaks' | 'twins' | 'robot';
   name: string;
   /** The roof Brutus lives on. He never leaves it. */
   arena: { x: number; z: number; w: number; d: number; top: number };

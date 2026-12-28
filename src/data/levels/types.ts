@@ -58,10 +58,14 @@ export type RouteStep =
       via?: [number, number][];
       /** throw the yarn at hooks on the way */
       yarn?: boolean;
+      /** open the Glide Cape when no jumps are left, and glide there */
+      glide?: boolean;
+      /** while in warm air, hold still and let it lift Miko up to this height */
+      rise?: number;
     }
   | { ride: number }
-  /** stand still until a neon tile just lit up, or a wind gust just stopped */
-  | { wait: 'blink' | 'gust'; index: number }
+  /** stand still until a neon tile just lit up, a wind gust just stopped, a cheese press just went up, or a pulley lantern is right in front */
+  | { wait: 'blink' | 'gust' | 'press' | 'hook'; index: number }
   | { defeatBoss: true };
 
 export interface Mission extends ObstacleData {

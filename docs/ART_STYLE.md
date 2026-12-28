@@ -18,6 +18,12 @@ Chosen by the owner on 2026-12-27 ("Blocky + night glow"), upgraded the same day
 - **The Rat Gang:** lean, hunched street rats that look menacing but not scary: dark charcoal fur, a spiky back, a long pointy snout with sharp teeth, narrow glowing red eyes under angry brows, a purple bandit mask, one torn ear, a scar, clawed hands held up, and a long thin tail.
 - **Brutus the Guard Dog:** a big grumpy brown bulldog with jowls, an underbite, angry brows, droopy ears and a spiked red collar. He wags his stubby tail once he is your friend.
 - **The Cheese Twins:** chubby market rats with a cheese-wedge hat and an apron. Cheddar is orange, Brie is cream.
+- **Big Cheese and his robot:** Big Cheese is a chubby brown market rat with a little gold crown. His robot is a chunky
+  cheese block with holes, steel legs and fists, green visor eyes (red when it is about to stomp) and a glass dome on top.
+  Glowing gold gears sit around its middle. Shockwaves are glowing orange rings.
+- **Glide Cape:** Miko's red cape with a silver paw, folded on her back, spread wide while gliding.
+- **Cheese presses** are grey steel blocks with yellow edges in a tall frame; the square under them glows when they shake.
+  **Warm air** is a soft orange glow column with rings floating up from a soup pot.
 - **The Night Market** (`setting: 'market'`): striped canvas awnings on the stall fronts, strings of glowing paper lanterns
   between roofs, and round spinning stall tops with striped canvas. Yarn hooks are glowing pink rings.
 - **No two surfaces at exactly the same height** (that makes them flicker). Leave a small gap.

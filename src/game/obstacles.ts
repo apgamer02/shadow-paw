@@ -13,6 +13,9 @@
 //  - Flower pots: a sleepy pigeon knocks pots off a high shelf. A shadow grows where one will land.
 //  - Rolling barrels: Rat Gang barrels roll across the roof. Jump over them.
 //  - Spinning stall tops: round market-stall roofs that turn and carry Miko around with them.
+//  - Cheese presses: heavy blocks in a cheese factory that slam down. They shake before they drop.
+//  - Pulley lanterns: yarn hooks that slide back and forth on a line. Time your swing.
+//  - Warm-air vents: hot air rising from food stalls. Open the Glide Cape over one and it lifts Miko up.
 import type { Body, Box, Vec3 } from './physics';
 import { PHYS } from './physics';
 
@@ -168,7 +171,39 @@ export interface Turntable {
   speed: number;
 }
 
+export interface Press {
+  x: number;
+  z: number;
+  size: number;
+  /** Roof height under the press. */
+  y: number;
+  period: number;
+  offset: number;
+}
+
+export interface SlideHook {
+  /** The hook slides between these two points, slowing down at each end. */
+  from: Vec3;
+  to: Vec3;
+  /** Seconds for a trip there and back. */
+  period: number;
+}
+
+export interface Updraft {
+  x: number;
+  z: number;
+  radius: number;
+  /** Bottom and height of the rising warm air. */
+  y: number;
+  height: number;
+  /** How fast it lifts Miko while her cape is open. */
+  lift: number;
+}
+
 export interface ObstacleData {
+  presses?: Press[];
+  slideHooks?: SlideHook[];
+  updrafts?: Updraft[];
   turntables?: Turntable[];
   blinks?: Blink[];
   belts?: Belt[];
@@ -185,7 +220,14 @@ export interface ObstacleData {
   searchlights?: Searchlight[];
 }
 
-export type ObstacleEvent = 'fan' | 'spotted' | 'steam' | 'laser' | 'swing' | 'pot' | 'barrel';
+export type ObstacleEvent = 'fan' | 'spotted' | 'steam' | 'laser' | 'swing' | 'pot' | 'barrel' | 'press';
+
+/** A cheese press waits this high above the roof (its bottom), well over Miko's head. */
+export const PRESS_UP = 2.6;
+/** Seconds a press shakes before it slams down. */
+export const PRESS_WARN = 0.7;
+/** Seconds a press is down (slam, rest, and rising back up). */
+export const PRESS_DOWN = 1.0;
 
 /** Seconds a neon tile blinks before it goes out. */
 export const BLINK_WARN = 0.7;
@@ -258,6 +300,10 @@ export class Obstacles {
   readonly blinkBoxes: Box[];
   readonly beltBoxes: Box[];
   readonly turntableBoxes: Box[];
+  /** Where each pulley lantern hook is right now. The same arrays move, so they can be passed to step() as hooks. */
+  readonly hookPoints: Vec3[];
+  /** Warm air lifting Miko right now (only works with her cape open). Pass it to step(). */
+  lift: number | undefined;
   /** The wind blowing on Miko right now, if any. Pass it to step(). */
   wind: [number, number] | undefined;
   private potPhase: number[];
@@ -266,6 +312,8 @@ export class Obstacles {
     this.blinkBoxes = (data.blinks ?? []).map(() => ({ min: [0, 0, 0], max: [0, 0, 0] }));
     this.beltBoxes = (data.belts ?? []).map((b) => ({ min: [b.x - b.w / 2, b.top - 0.3, b.z - b.d / 2], max: [b.x + b.w / 2, b.top, b.z + b.d / 2], push: b.push }));
     this.potPhase = (data.pots ?? []).map(() => 0);
+    this.hookPoints = (data.slideHooks ?? []).map((h) => [...h.from] as Vec3);
+    this.lift = undefined;
     this.turntableBoxes = (data.turntables ?? []).map((t) => ({
       min: [t.x - t.radius, t.top - 0.4, t.z - t.radius],
       max: [t.x + t.radius, t.top, t.z + t.radius],
@@ -293,6 +341,26 @@ export class Obstacles {
   moverCenter(i: number): Vec3 {
     const m = this.data.movers![i];
     return lerp3(m.from, m.to, moverPhase(this.time, m.period));
+  }
+
+  /** Height of the bottom of cheese press i above its roof. PRESS_UP when up, 0 when slammed down. */
+  pressHeight(i: number): number {
+    const p = this.data.presses![i];
+    const t = cyclePhase(this.time, p.period, p.offset) * p.period;
+    const down = p.period - PRESS_DOWN;
+    if (t < down) return PRESS_UP;
+    const u = t - down;
+    if (u < 0.12) return PRESS_UP * (1 - u / 0.12);
+    if (u < PRESS_DOWN - 0.45) return 0;
+    return PRESS_UP * ((u - (PRESS_DOWN - 0.45)) / 0.45);
+  }
+
+  /** True while press i shakes, just before it slams. */
+  pressWarning(i: number): boolean {
+    const p = this.data.presses![i];
+    const t = cyclePhase(this.time, p.period, p.offset) * p.period;
+    const down = p.period - PRESS_DOWN;
+    return t < down && t > down - PRESS_WARN;
   }
 
   turntableAngle(i: number): number {
@@ -391,6 +459,10 @@ export class Obstacles {
       const y = c.gone > 0 ? -100 : c.data.top - c.drop;
       topBox([c.data.x, y, c.data.z], [c.data.size, 0.35, c.data.size], c.box);
     }
+    (this.data.slideHooks ?? []).forEach((h, i) => {
+      const k = moverPhase(this.time, h.period);
+      for (let a = 0; a < 3; a++) this.hookPoints[i][a] = h.from[a] + (h.to[a] - h.from[a]) * k;
+    });
     (this.data.blinks ?? []).forEach((b, i) => topBox([b.x, this.blinkState(i) > 0 ? b.top : -100, b.z], [b.size, 0.25, b.size], this.blinkBoxes[i]));
   }
 
@@ -490,6 +562,19 @@ export class Obstacles {
       const landed = ph < this.potPhase[i];
       this.potPhase[i] = ph;
       if (landed && Math.hypot(body.x - p.x, body.z - p.z) < POT_RADIUS && body.y < p.y + 1.6 && body.y > p.y - 0.5) events.push('pot');
+    });
+
+    // cheese presses: squashed if Miko is under one when it comes down
+    (this.data.presses ?? []).forEach((p, i) => {
+      const h = this.pressHeight(i);
+      const inside = Math.abs(body.x - p.x) < p.size / 2 - 0.05 && Math.abs(body.z - p.z) < p.size / 2 - 0.05;
+      if (inside && h < PHYS.height - 0.3 && body.y > p.y - 0.3 && body.y < p.y + h + 0.5) events.push('press');
+    });
+
+    // warm air from food stalls
+    this.lift = undefined;
+    (this.data.updrafts ?? []).forEach((u) => {
+      if (Math.hypot(body.x - u.x, body.z - u.z) < u.radius && body.y > u.y - 1 && body.y < u.y + u.height) this.lift = u.lift;
     });
 
     // rolling barrels
