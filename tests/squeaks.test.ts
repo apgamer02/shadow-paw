@@ -10,7 +10,7 @@ const data = m3.boss!;
 
 const run = (s: SqueaksState, miko: { x: number; y: number; z: number }, groundY: number, until: (s: SqueaksState) => boolean, seconds = 10) => {
   const events: string[] = [];
-  for (let i = 0; i < seconds / DT && !until(s); i++) events.push(...updateSqueaks(s, DT, miko, groundY));
+  for (let i = 0; i < seconds / DT && !until(s); i++) events.push(...updateSqueaks(s, DT, miko, groundY, 1, 1, m3.crates));
   return events;
 };
 
@@ -52,6 +52,19 @@ describe('Squeaks the Rat Scout', () => {
     expect(s.perch).not.toBe(0);
     expect(s.hp).toBe(4);
     expect(s.frantic).toBe(true);
+  });
+
+  it('acorns bonk off crate towers instead of flying through them', () => {
+    const s = createSqueaks(data, 8);
+    const p = s.perches[s.perch];
+    // stand right behind another tower, so it is between Squeaks and Miko
+    const t = s.perches.find((q) => q !== p && q.x === p.x)!;
+    const dz = Math.sign(t.z - p.z);
+    const miko = { x: t.x, y: data.arena.top, z: t.z + dz * 1.4 };
+    const ev = run(s, miko, data.arena.top, () => false, 5);
+    expect(ev).toContain('throw');
+    expect(ev).toContain('blocked');
+    expect(ev).not.toContain('hit-miko');
   });
 
   it('cannot be hit while he is safe on his tower', () => {

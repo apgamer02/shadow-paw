@@ -3,7 +3,8 @@ import type { Mission } from './types';
 // Chapter 1, Mission 2: the first boss. Miko runs toward negative z.
 // Part 1: steam vents that take turns, then a laser tripwire and a lookout. Part 2 is Brutus's roof with crates to hide behind.
 // The roof after Brutus is too high for a normal jump, so you must win the Double Jump to go on.
-// Part 3 uses the Double Jump right away: high ledges, a swinging sign and a wide gap up to the kitten.
+// Part 3 uses the Double Jump right away: high ledges, a swinging sign and a wide gap.
+// Part 4: more steam vents, a laser and a lookout, a very wide gap, another swinging sign and a high roof with the kitten.
 export const ch1Brutus: Mission = {
   id: 'ch1-m2-brutus',
   chapter: 1,
@@ -21,6 +22,9 @@ export const ch1Brutus: Mission = {
     { at: [0, -19.4], radius: 2.2, text: '🐶 Brutus! Claw him with F (SWIPE). Watch his mood at the top of the screen and hide behind crates when he gets angry!' },
     { at: [0, -29.4], radius: 2.2, text: 'That roof is too high for a normal jump. Beat Brutus to win the scroll he is guarding!' },
     { at: [3, -43], radius: 1.6, text: 'A big gap! Sprint and double jump to get across.' },
+    { at: [0, -64.4], radius: 1.4, text: '♨ More steam vents! Wait for a quiet one.' },
+    { at: [0, -72], radius: 1.6, text: '🔴 Laser and lookout together! Watch both.' },
+    { at: [0, -90], radius: 1.6, text: 'Almost there! Double jump up to the kitten.' },
   ],
   start: [0, 0, 2],
   roofs: [
@@ -32,6 +36,10 @@ export const ch1Brutus: Mission = {
     { x: 3, z: -41.5, w: 4, d: 4, top: 4.8 },
     { x: 0, z: -51, w: 5, d: 6, top: 4.4, decor: ['chimney'] },
     { x: 0, z: -58.5, w: 5, d: 5, top: 7.4, decor: ['waterTower'] },
+    { x: 0, z: -66, w: 5, d: 5, top: 7.4 },
+    { x: 0, z: -74, w: 5, d: 6, top: 8.6, decor: ['neonSign'] },
+    { x: 0, z: -84, w: 5, d: 5, top: 7.0, decor: ['chimney'] },
+    { x: 0, z: -91, w: 5, d: 5, top: 9.8, decor: ['waterTower'] },
   ],
   crates: [
     { x: -4, z: -21.5, size: 1.3 },
@@ -51,22 +59,40 @@ export const ch1Brutus: Mission = {
     [0, 5.4, -48.6],
     [0, 5.2, -51],
     [-1.5, 8.2, -58],
+    [1.8, 8.2, -64.2],
+    [1.5, 9.4, -72],
+    [-1.5, 7.8, -85],
+    [-0.5, 10.6, -92],
   ],
-  guards: [{ from: [-4, -14.4], to: [1, -14.4], speed: 1.5 }],
+  guards: [
+    { from: [-4, -14.4], to: [1, -14.4], speed: 1.5 },
+    { from: [-2, -72.2], to: [2, -72.2], speed: 1.5 },
+  ],
   vents: [
     { x: -1.4, z: -7.5, size: 1.5, y: 0.8, period: 3, on: 0.4, offset: 0 },
     { x: 0.5, z: -7.5, size: 1.5, y: 0.8, period: 3, on: 0.4, offset: 1 },
     { x: 2.4, z: -7.5, size: 1.5, y: 0.8, period: 3, on: 0.4, offset: 2 },
+    { x: -1.6, z: -66, size: 1.5, y: 7.4, period: 3, on: 0.4, offset: 0 },
+    { x: 0, z: -66, size: 1.5, y: 7.4, period: 3, on: 0.4, offset: 1 },
+    { x: 1.6, z: -66, size: 1.5, y: 7.4, period: 3, on: 0.4, offset: 2 },
   ],
-  lasers: [{ from: [-4.4, -11.6], to: [1.4, -11.6], y: 0.4, low: 0.3, high: 2.05, period: 3.4 }],
-  swings: [{ pivot: [0, 4.4 + 0.8 + 2.2, -50.6], length: 2.2, amplitude: 1.0, period: 3.2 }],
+  lasers: [
+    { from: [-4.4, -11.6], to: [1.4, -11.6], y: 0.4, low: 0.3, high: 2.05, period: 3.4 },
+    { from: [-2.4, -75.8], to: [2.4, -75.8], y: 8.6, low: 0.3, high: 2.05, period: 3.2 },
+  ],
+  swings: [
+    { pivot: [0, 4.4 + 0.8 + 2.2, -50.6], length: 2.2, amplitude: 1.0, period: 3.2 },
+    { pivot: [0, 7.0 + 0.8 + 2.2, -84.8], length: 2.2, amplitude: 1.0, period: 3.0 },
+  ],
   checkpoints: [
     [0, 0, 2],
     [0, 0.4, -19.2],
     [0, 3.6, -34],
     [0, 4.4, -49],
+    [0, 7.4, -64.2],
+    [0, 8.6, -72],
   ],
-  goal: [1, 7.4, -59],
+  goal: [1, 9.8, -91.5],
   startPowers: [],
   route: [
     { to: [0.5, 0.8, -7.5] },
@@ -78,5 +104,9 @@ export const ch1Brutus: Mission = {
     { to: [3, 4.8, -41.5], double: true },
     { to: [0, 4.4, -51], double: true },
     { to: [1, 7.4, -59], double: true },
+    { to: [0, 7.4, -66] },
+    { to: [0, 8.6, -74], double: true },
+    { to: [0, 7.0, -84], double: true },
+    { to: [1, 9.8, -91.5], double: true },
   ],
 };

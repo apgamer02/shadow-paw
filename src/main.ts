@@ -493,12 +493,16 @@ function simulateSqueaks(s: MissionState, dt: number): boolean {
     body.z = sq.z + ((body.z - sq.z) / near) * (SQUEAKS.radius + 0.3);
   }
   const ground = groundUnder(body.x, body.z, body.y + 0.05, allBoxes()) ?? body.y;
-  for (const e of updateSqueaks(sq, dt, body, ground, rules.guardSpeed, rules.bossStun)) {
+  for (const e of updateSqueaks(sq, dt, body, ground, rules.guardSpeed, rules.bossStun, mission.crates ?? [])) {
     if (e === 'throw') {
       audio.play('swipe');
       bossHint('🎯 A red ring! An acorn is coming. MOVE!');
     }
     if (e === 'splat') audio.play('land');
+    if (e === 'blocked' && sq.lastBlock) {
+      audio.play('bonk');
+      fx.dust(sq.lastBlock[0], sq.lastBlock[1], sq.lastBlock[2], 8);
+    }
     if (e === 'eek') {
       audio.play('bounce');
       pop('EEK!', sq.x, sq.y + 2.1, sq.z, '#ffffff', true);

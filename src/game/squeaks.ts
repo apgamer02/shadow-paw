@@ -4,12 +4,13 @@
 //      Keep moving and the acorn misses.
 //  - The towers are too high for one jump. DOUBLE JUMP up to his tower and he PANICS ("EEK!"): claw him!
 //  - After a few hits, or when the panic wears off, he LEAPS to another tower.
+//  - Acorns can't go through crates: they bonk off the towers. Hide behind a tower!
 //  - FRANTIC below half health: he throws faster and flings three acorns at once.
 // He is never hurt for real: when his health runs out he gives up, waves a white flag and drops the scroll.
-import type { BossData, Perch } from './boss';
+import type { BossData, Crate, Perch } from './boss';
 
 export type SqueaksPhase = 'perched' | 'panic' | 'leap' | 'defeated';
-export type SqueaksEvent = 'throw' | 'splat' | 'hit-miko' | 'eek' | 'flee' | 'land' | 'frantic';
+export type SqueaksEvent = 'throw' | 'splat' | 'blocked' | 'hit-miko' | 'eek' | 'flee' | 'land' | 'frantic';
 
 export interface Acorn {
   /** Where it was thrown from. */
@@ -72,6 +73,8 @@ export interface SqueaksState {
   acorns: Acorn[];
   /** Counts throws, so frantic spreads alternate sides. */
   throws: number;
+  /** Where the last acorn bonked off a crate (for the dust puff). */
+  lastBlock: [number, number, number] | null;
 }
 
 export const perchTop = (s: { data: BossData }, p: Perch): number => s.data.arena.top + p.height;
@@ -100,6 +103,7 @@ export function createSqueaks(data: BossData, health: number): SqueaksState {
     flash: 0,
     acorns: [],
     throws: 0,
+    lastBlock: null,
   };
   s.y = perchTop(s, p);
   return s;
@@ -143,6 +147,11 @@ export function acornPoint(a: Acorn): [number, number, number] {
   return [a.fx + (a.tx - a.fx) * t, a.fy + (a.ty - a.fy) * t + Math.sin(Math.PI * t) * 2.5, a.fz + (a.tz - a.fz) * t];
 }
 
+/** Is this point inside a crate (or a crate tower)? */
+export function insideCrate(x: number, y: number, z: number, crates: Crate[], base: number): boolean {
+  return crates.some((c) => Math.abs(x - c.x) < c.size / 2 && Math.abs(z - c.z) < c.size / 2 && y > base && y < base + (c.height ?? c.size) - 0.05);
+}
+
 /** Is Miko on (or right over) the top of his tower, next to him? */
 export function mikoOnHisTower(s: SqueaksState, miko: { x: number; y: number; z: number }): boolean {
   const p = s.perches[s.perch];
@@ -155,6 +164,7 @@ export function mikoOnHisTower(s: SqueaksState, miko: { x: number; y: number; z:
  * @param groundY the height of whatever Miko is standing over (where an acorn aimed at her lands)
  * @param speedMul difficulty speed multiplier (throws come faster on Hard)
  * @param stunMul difficulty multiplier for how long he panics (your chance to hit)
+ * @param crates crates and towers on his roof; acorns bonk off them
  */
 export function updateSqueaks(
   s: SqueaksState,
@@ -163,6 +173,7 @@ export function updateSqueaks(
   groundY: number,
   speedMul = 1,
   stunMul = 1,
+  crates: Crate[] = [],
 ): SqueaksEvent[] {
   const ev: SqueaksEvent[] = [];
   s.flash = Math.max(0, s.flash - dt);
@@ -171,6 +182,14 @@ export function updateSqueaks(
   for (let i = s.acorns.length - 1; i >= 0; i--) {
     const a = s.acorns[i];
     a.t += dt;
+    const [ax, ay, az] = acornPoint(a);
+    if (a.t < a.flight && insideCrate(ax, ay, az, crates, s.data.arena.top)) {
+      // it hit a crate on the way: it bonks off and can't reach Miko
+      s.acorns.splice(i, 1);
+      s.lastBlock = [ax, ay, az];
+      ev.push('blocked');
+      continue;
+    }
     if (a.t >= a.flight) {
       s.acorns.splice(i, 1);
       ev.push('splat');
