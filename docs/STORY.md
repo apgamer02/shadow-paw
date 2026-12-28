@@ -134,6 +134,16 @@ The owner does not want Mario-style "jump on the head" boss fights. Bosses are f
 - **Splash Dash:** keep running and Miko runs on top of the water; stop and she sinks. The way on is a tunnel under an
   old warehouse, just above the waves: too low to walk into, too tall to fly over.
 
+## Chapter 3, Mission 2: the Rat Ship (built 2026-12-28)
+- **Place:** the harbour basin. Rolling waves to jump while running on the water, and whirlpools that pull you in.
+- **The Rat Ship** sails back and forth across the basin. Its cheese cannons fire at Miko on the water (red rings).
+  Splash Dash across, double jump onto the deck, and claw each cannon to CORK it. Every few seconds the ship creaks,
+  then rocks on a big wave: jump right then, or slide off into the water. With most cannons corked the crew panics
+  (faster, more rocking). All corked: the Rat Captain waves a white flag.
+- **Clue:** on the mast, a torn thread of red scarf with a silver stitch, just like Miko's.
+- **Cat-Sense:** press C (or SENSE) to see hidden things for 5 seconds, then it rests for a moment. Hidden stepping
+  stones lead up the Sea Fort and across to the watchtower where the kitten is.
+
 ## Rat Gang lookouts (owner decision 2026-12-27)
 The player can either escape them or get rid of them:
 - **Escape:** sneak past while a lookout walks away.

@@ -72,6 +72,12 @@ describe('every mission can be played', () => {
       };
       it('cannot be finished without beating the boss (if it has one)', () => {
         if (!m.boss) return;
+        if (m.boss.kind === 'ship') {
+          // the ship sails on open water; the way on after it is up hidden stones only Cat-Sense shows
+          expect(m.boss.reward).toBe('catSense');
+          expect((m.hidden ?? []).length).toBeGreaterThan(2);
+          return;
+        }
         // the first roof after the boss roof that is not at the same height must be too high for a single jump
         const i = m.roofs.findIndex((r) => r.x === m.boss!.arena.x && r.z === m.boss!.arena.z);
         expect(i).toBeGreaterThanOrEqual(0);

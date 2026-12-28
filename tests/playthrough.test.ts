@@ -28,6 +28,8 @@ describe('robot playthrough', () => {
       let potHits = 0;
       let pressHits = 0;
       let fireworkHits = 0;
+      let waveHits = 0;
+      let whirlHits = 0;
       let zips = 0;
       let glides = 0;
       let swings = 0;
@@ -40,6 +42,8 @@ describe('robot playthrough', () => {
         if (ev.includes('pot')) potHits++;
         if (ev.includes('press')) pressHits++;
         if (ev.includes('firework')) fireworkHits++;
+        if (ev.includes('wave')) waveHits++;
+        if (ev.includes('whirlpool')) whirlHits++;
         // a conveyor belt or the wind pushes Miko: lean against it, so she still goes where she wants
         const floor = body.onGround ? body.ground : null;
         const px = (floor?.push?.[0] ?? 0) + (obs.wind?.[0] ?? 0);
@@ -71,6 +75,17 @@ describe('robot playthrough', () => {
         const dist = Math.hypot(tx - body.x, tz - body.z);
         // running on water: hop up onto a pier (or a buoy) right in front
         if (body.ground === WATER_GROUND) {
+          // a wave rolling at Miko: jump so it passes under her
+          for (let i = 0; i < (m.waves ?? []).length; i++) {
+            const w = m.waves![i];
+            const len = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]) || 1;
+            const ux = (w.to[0] - w.from[0]) / len;
+            const uz = (w.to[1] - w.from[1]) / len;
+            for (const [x, z, t] of obs.wavePoints(i)) {
+              const along = (body.x - x) * ux + (body.z - z) * uz;
+              if (t > 0.04 && t < 0.96 && along > 0 && along < 3.6) return true;
+            }
+          }
           const ax = body.x + dirX * 0.75;
           const az = body.z + dirZ * 0.75;
           return [...statics, ...obs.boxes()].some((b) => inside(b, ax, az) && b.max[1] > body.y + 0.1 && b.min[1] < body.y + PHYS.height && b.max[1] < body.y + 2);
@@ -234,6 +249,8 @@ describe('robot playthrough', () => {
       expect(swings, 'swings on yarn hooks').toBe(allHooks.length);
       expect(pressHits, 'the robot should be able to time the cheese presses').toBe(0);
       expect(fireworkHits, 'the robot should be able to steer around the fireworks').toBe(0);
+      expect(waveHits, 'the robot should be able to jump the waves').toBe(0);
+      expect(whirlHits, 'the robot should be able to steer around the whirlpools').toBe(0);
       expect(zips, 'zip lines ridden').toBe((m.ziplines ?? []).length);
       if (m.boss?.reward === 'splashDash') expect(waterRuns, 'runs on water after winning the Splash Dash').toBeGreaterThanOrEqual(2);
       if (m.boss?.reward === 'glideCape') expect(glides, 'glides after winning the Glide Cape').toBeGreaterThanOrEqual(4);
