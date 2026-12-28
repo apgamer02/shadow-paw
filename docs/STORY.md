@@ -144,6 +144,16 @@ The owner does not want Mario-style "jump on the head" boss fights. Bosses are f
 - **Cat-Sense:** press C (or SENSE) to see hidden things for 5 seconds, then it rests for a moment. Hidden stepping
   stones lead up the Sea Fort and across to the watchtower where the kitten is.
 
+## Chapter 3, Mission 3: River Run, the chapter finale (built 2026-12-28)
+- **Place:** the river from the harbour up to the Old Town gate. No boss: a race that uses every Chapter 3 power.
+- **Currents** push Miko sideways while she Splash Dashes on the water, towards a whirlpool. Lean against them.
+- **Leaping fish** jump across a long dock. Wait until one splashes down, then run past.
+- **The tide** moves the river up and down. At high tide the low dock goes under water, so keep running across it.
+- **Fake stones:** on the stone path some stones look real but are not solid. Cat-Sense shows the truth: purple stones
+  are real, red ones with an X are fake.
+- **Shade** watches from a tower past the gate. In the ending story he runs straight up the wall into Old Town (a
+  clan move). Next stop: Chapter 4.
+
 ## Rat Gang lookouts (owner decision 2026-12-27)
 The player can either escape them or get rid of them:
 - **Escape:** sneak past while a lookout walks away.

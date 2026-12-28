@@ -127,13 +127,14 @@ describe('slippery roofs', () => {
 });
 
 describe('every level brings something new', () => {
-  const kinds = ['blinks', 'belts', 'gusts', 'pots', 'barrels', 'turntables', 'hooks', 'presses', 'slideHooks', 'updrafts', 'lanterns', 'fireworks', 'ziplines', 'buoys', 'cranes', 'waves', 'whirlpools', 'hidden'] as const;
+  const kinds = ['blinks', 'belts', 'gusts', 'pots', 'barrels', 'turntables', 'hooks', 'presses', 'slideHooks', 'updrafts', 'lanterns', 'fireworks', 'ziplines', 'buoys', 'cranes', 'waves', 'whirlpools', 'hidden', 'currents', 'leapingFish', 'fakes'] as const;
   it('later levels use obstacle kinds the earlier levels did not have', () => {
     const seen = new Set<string>();
     MISSIONS.forEach((m, i) => {
       const here = new Set<string>(kinds.filter((k) => (m[k] ?? []).length));
       if (m.roofs.some((r) => r.slippery)) here.add('slippery');
       if (m.water) here.add('water');
+      if (m.water?.tide) here.add('tide');
       const fresh = [...here].filter((k) => !seen.has(k));
       if (i > 0) expect(fresh.length, `${m.id} should add new obstacles`).toBeGreaterThan(0);
       here.forEach((k) => seen.add(k));

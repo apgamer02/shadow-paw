@@ -28,7 +28,8 @@ Work top to bottom. Each line is about one pull request. Every pull request auto
 - [x] Chapter 2, Mission 3: the Lantern Festival chapter finale (uses every Chapter 2 power), with the first look at Shade.
 - [x] Chapter 3, Mission 1: Captain Gull, a Glide Cape chase in the sky over the harbour. Wins Splash Dash.
 - [x] Chapter 3, Mission 2: the Rat Ship (Splash Dash to reach and board it). Wins Cat-Sense.
-- [ ] **Next up:** Chapter 3, Mission 3: the river finale (every Chapter 3 power), on the way to Old Town.
+- [x] Chapter 3, Mission 3: River Run, the chapter finale (currents, leaping fish, tide, fake stones), with Shade again.
+- [ ] **Next up:** Chapter 4, Mission 1: Old Town and Dojo (hidden doors and traps), boss the Stone Guardian.
 - [ ] Chapters 3 to 5 from `docs/STORY.md`, two bosses each, following the power chain.
 - [ ] Belts, skill paths (Shadow, Wind, Heart), gadget workshop, Friends book, Cat-alog photos, attic hideout.
 - [ ] Free play mode: explore the whole city.

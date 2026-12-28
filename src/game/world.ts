@@ -43,6 +43,8 @@ export interface World {
   setDawn: (p: number) => void;
   /** Animates traffic, clouds and roof edges. */
   update: (time: number, dt: number) => void;
+  /** Moves the water up and down with the tide. */
+  setWaterY: (y: number) => void;
 }
 
 const STREET_Y = -29.5;
@@ -259,6 +261,7 @@ function makeStreet(scene: THREE.Scene, zMin: number, zMax: number): (time: numb
 }
 
 /** Harbour water: a dark, shiny sea with moving ripples and soft moonlight on it. */
+let seaMesh: THREE.Object3D | null = null;
 function makeWater(scene: THREE.Scene, zMin: number, zMax: number, y: number): (time: number) => void {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
@@ -289,6 +292,7 @@ function makeWater(scene: THREE.Scene, zMin: number, zMax: number, y: number): (
   sea.position.set(0, y, (zMin + zMax) / 2);
   sea.receiveShadow = true;
   scene.add(sea);
+  seaMesh = sea;
   // moonlight shimmering on the water
   const glow = glowTexture('rgba(200,220,255,0.7)', 'rgba(120,160,255,0)');
   const shimmer: THREE.Sprite[] = [];
@@ -670,5 +674,6 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
     beam.rotation.y = time * 0.3;
   };
 
-  return { boxes: missionBoxes(mission.roofs, mission.crates), coins, guards, kitten, sun, setDawn, update };
+  const setWaterY = (wy: number) => seaMesh && (seaMesh.position.y = wy);
+  return { boxes: missionBoxes(mission.roofs, mission.crates), coins, guards, kitten, sun, setDawn, update, setWaterY };
 }

@@ -368,9 +368,12 @@ export function step(
       }
     }
   }
+  // running on water: a dock that is under the water (high tide) does not count, Miko stays on top
+  const skimming = !!water?.run && Math.hypot(body.vx, body.vz) >= PHYS.splashMin;
   if (body.vy <= 0) {
     for (const b of boxes) {
       const top = b.max[1];
+      if (skimming && top < water!.y - 0.05) continue;
       if (insideXZ(b, body.x, body.z, PHYS.ledgeGrace) && body.y >= top - 0.05 && ny <= top && (!support || top >= support.max[1])) {
         ny = top;
         body.vy = 0;
@@ -380,9 +383,10 @@ export function step(
     }
   }
   // SPLASH DASH: running fast over water? Miko runs on top of it
-  if (!landed && water?.run && body.vy <= 0 && Math.hypot(body.vx, body.vz) >= PHYS.splashMin && body.y >= water.y - 0.05 && ny <= water.y) {
-    WATER_GROUND.max[1] = water.y;
-    ny = water.y;
+  // (and if the tide comes up around her running paws, she pops up onto the surface)
+  if (!landed && skimming && body.vy <= 0 && body.y >= water!.y - 0.7 && ny <= water!.y) {
+    WATER_GROUND.max[1] = water!.y;
+    ny = water!.y;
     body.vy = 0;
     landed = true;
     support = WATER_GROUND;

@@ -29,6 +29,8 @@ Chosen by the owner on 2026-12-27 ("Blocky + night glow"), upgraded the same day
   a cheese wedge (white once they give up), dark cannons that get a yellow cork, and the Rat Captain in a pirate hat.
 - **Waves** are blue walls of water with a pale foam top. **Whirlpools** are a turning white swirl with a dark middle.
 - **Hidden stones** are almost invisible. With Cat-Sense they glow purple with a paw rune, and a purple glow rims the screen.
+- **River Run:** currents are pale streaks sliding along the water the way it flows. Leaping fish are big friendly orange
+  fish with a white tail. Fake stones look like the real wooden ones; with Cat-Sense they turn see-through red with an X.
 - **Glide Cape:** Miko's red cape with a silver paw, folded on her back, spread wide while gliding.
 - **Cheese presses** are grey steel blocks with yellow edges in a tall frame; the square under them glows when they shake.
   **Warm air** is a soft orange glow column with rings floating up from a soup pot.

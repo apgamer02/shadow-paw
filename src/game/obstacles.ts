@@ -24,6 +24,10 @@
 //  - Waves: walls of water rolling across the harbour. Jump over them while you run on the water.
 //  - Whirlpools: swirling water that pulls Miko toward the middle. Don't get pulled in!
 //  - Hidden stones: secret stepping stones nobody can see... except with Cat-Sense.
+//  - The tide: the water slowly rises and falls. Low docks go under at high tide.
+//  - River currents: fast water that pushes Miko sideways while she runs on it.
+//  - Leaping fish: big friendly river fish jumping across in arcs. Don't get bumped!
+//  - Fake stones: they look like stepping stones, but they are only reflections. Cat-Sense shows them in red.
 import type { Body, Box, Vec3, ZipLine } from './physics';
 import { PHYS } from './physics';
 
@@ -286,7 +290,31 @@ export interface HiddenStone {
   top: number;
 }
 
+export interface Current {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  /** How fast the water pushes (x, z). */
+  push: [number, number];
+}
+
+export interface LeapingFish {
+  /** The fish leaps out of the water at "from" and splashes back in at "to" (x, z). */
+  from: [number, number];
+  to: [number, number];
+  /** How high above the water it leaps. */
+  height: number;
+  period: number;
+  offset: number;
+}
+
 export interface ObstacleData {
+  /** Water at this height (the harbour or the river). With a tide it rises and falls by "amp" every "period" seconds. */
+  water?: { y: number; tide?: { amp: number; period: number } };
+  currents?: Current[];
+  leapingFish?: LeapingFish[];
+  fakes?: HiddenStone[];
   waves?: Wave[];
   whirlpools?: Whirlpool[];
   hidden?: HiddenStone[];
@@ -314,7 +342,10 @@ export interface ObstacleData {
   searchlights?: Searchlight[];
 }
 
-export type ObstacleEvent = 'fan' | 'spotted' | 'steam' | 'laser' | 'swing' | 'pot' | 'barrel' | 'press' | 'firework' | 'wave' | 'whirlpool';
+export type ObstacleEvent = 'fan' | 'spotted' | 'steam' | 'laser' | 'swing' | 'pot' | 'barrel' | 'press' | 'firework' | 'wave' | 'whirlpool' | 'fish';
+
+/** A leaping fish bumps Miko when it passes this close to her middle. */
+export const FISH_RADIUS = 0.65;
 
 /** A rolling wave is this tall above the water. Jump higher than this. */
 export const WAVE_HEIGHT = 0.8;
@@ -453,6 +484,22 @@ export class Obstacles {
   moverCenter(i: number): Vec3 {
     const m = this.data.movers![i];
     return lerp3(m.from, m.to, moverPhase(this.time, m.period));
+  }
+
+  /** The water height right now (it moves with the tide). */
+  waterY(): number {
+    const w = this.data.water;
+    if (!w) return -1e9;
+    return w.y + (w.tide ? Math.sin((this.time / w.tide.period) * Math.PI * 2) * w.tide.amp : 0);
+  }
+
+  /** Where leaping fish i is (it is under the water between leaps), and whether it is out of the water. */
+  fishPoint(i: number): { x: number; y: number; z: number; out: boolean } {
+    const f = this.data.leapingFish![i];
+    const t = cyclePhase(this.time, f.period, f.offset) * 2;
+    const k = Math.min(1, t);
+    const y = this.waterY() + (t < 1 ? 4 * f.height * k * (1 - k) : -1);
+    return { x: f.from[0] + (f.to[0] - f.from[0]) * k, y, z: f.from[1] + (f.to[1] - f.from[1]) * k, out: t < 1 };
   }
 
   /** Where each wave of lane i is: the middle of its wall (x, z), and how far along it is (0..1). */
@@ -662,6 +709,12 @@ export class Obstacles {
       }
     });
 
+    // leaping fish bump Miko
+    (this.data.leapingFish ?? []).forEach((_, i) => {
+      const f = this.fishPoint(i);
+      if (f.out && Math.hypot(body.x - f.x, body.y + 0.8 - f.y, body.z - f.z) < FISH_RADIUS + 0.35) events.push('fish');
+    });
+
     // rolling waves knock Miko over if she does not jump them
     (this.data.waves ?? []).forEach((w, i) => {
       const dx = w.to[0] - w.from[0];
@@ -684,7 +737,7 @@ export class Obstacles {
       const dx = wp.x - body.x;
       const dz = wp.z - body.z;
       const d = Math.hypot(dx, dz);
-      if (d > wp.radius || Math.abs(body.y - wp.y) > 0.3) return;
+      if (d > wp.radius || Math.abs(body.y - (this.data.water ? this.waterY() : wp.y)) > 0.3) return;
       if (d < WHIRL_EYE) events.push('whirlpool');
       const k = wp.pull * (1 - d / wp.radius) + wp.pull * 0.3;
       pullX += (dx / (d || 1)) * k - (dz / (d || 1)) * k * 0.6;
@@ -782,6 +835,14 @@ export class Obstacles {
       if (inside && h < PHYS.height - 0.3 && body.y > p.y - 0.3 && body.y < p.y + h + 0.5) events.push('press');
     });
 
+    // river currents push Miko while she runs on the water
+    const wy = this.waterY();
+    (this.data.currents ?? []).forEach((c) => {
+      if (Math.abs(body.x - c.x) < c.w / 2 && Math.abs(body.z - c.z) < c.d / 2 && Math.abs(body.y - wy) < 0.3) {
+        pullX += c.push[0];
+        pullZ += c.push[1];
+      }
+    });
     if (pullX || pullZ) this.wind = [(this.wind?.[0] ?? 0) + pullX, (this.wind?.[1] ?? 0) + pullZ];
 
     // warm air from food stalls
