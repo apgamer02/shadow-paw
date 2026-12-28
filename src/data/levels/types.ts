@@ -14,8 +14,11 @@ export interface Roof {
   top: number;
   /** Optional decorations on this roof */
   decor?: ('chimney' | 'waterTower' | 'antenna' | 'neonSign')[];
-  /** 'plank' is a narrow wooden board between roofs, not a building. */
-  kind?: 'building' | 'plank';
+  /**
+   * 'plank' is a narrow wooden board between roofs, not a building.
+   * 'wall' is a tall, thin brick wall with glowing paw marks: with the Wall Run power Miko runs along its side.
+   */
+  kind?: 'building' | 'plank' | 'wall';
 }
 
 export interface Guard {
@@ -41,7 +44,7 @@ export interface Tip {
  * - ride: wait for moving platform number N, ride it to the far end.
  */
 export type RouteStep =
-  | { to: Vec3; jumpAt?: number; bounce?: boolean; /** press jump again in the air (double jump) */ double?: boolean }
+  | { to: Vec3; jumpAt?: number; bounce?: boolean; /** press jump again in the air (double jump) */ double?: boolean; /** jump off the end of a run-wall */ wall?: boolean }
   | { ride: number }
   | { defeatBoss: true };
 
@@ -70,7 +73,7 @@ export interface Mission extends ObstacleData {
   /** Powers Miko already has when the mission starts. */
   startPowers?: Power[];
   boss?: BossData;
-  /** Wooden crates on the boss roof. Miko can stand on them; Brutus crashes into them. */
+  /** Wooden crates on the boss roof. Miko can stand on them; Brutus crashes into them. Tall stacks are Squeaks's perches. */
   crates?: Crate[];
 }
 
@@ -78,6 +81,7 @@ export interface Mission extends ObstacleData {
 export const roofToBox = (r: Roof): Box => ({
   min: [r.x - r.w / 2, r.kind === 'plank' ? r.top - 0.2 : -40, r.z - r.d / 2],
   max: [r.x + r.w / 2, r.top, r.z + r.d / 2],
+  ...(r.kind === 'wall' ? { runWall: true } : {}),
 });
 
 /** Where solid decorations sit on a roof. Shared by the 3D world and the physics, so what you see is what you can stand on. */

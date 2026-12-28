@@ -8,7 +8,8 @@ import { Audio } from './engine/audio';
 import { Effects } from './game/fx';
 import { CRUMBLE_SHAKE, Obstacles } from './game/obstacles';
 import { ObstacleView } from './game/obstacle-view';
-import { animateCat, makeCat, makeDog, makeScroll } from './game/characters';
+import { animateCat, makeAcorn, makeCat, makeDog, makeScroll, makeSqueaks } from './game/characters';
+import { acornPoint, createSqueaks, hitSqueaks, SQUEAKS, updateSqueaks, type SqueaksState } from './game/squeaks';
 import { BOSS, createBoss, hitBoss, updateBoss, type BossState, type Power } from './game/boss';
 import { DIFFICULTY, DIFFICULTY_ORDER, type Difficulty } from './game/difficulty';
 import {
@@ -57,7 +58,7 @@ const maxJumps = () => (powers.has('doubleJump') ? 2 : 1);
 
 // ---------- boss
 let boss: BossState | null = null;
-const dog = mission.boss ? makeDog() : null;
+const dog = mission.boss?.kind === 'brutus' ? makeDog() : null;
 if (dog) scene.add(dog.root);
 const DOG_FUR = new THREE.Color(0x9a6a44);
 const DOG_ANGRY = new THREE.Color(0xc0281c);
@@ -80,6 +81,30 @@ const scrollBeam = new THREE.Mesh(
 scrollBeam.visible = false;
 scene.add(scrollBeam);
 let bossSeen = false;
+
+// ---------- Squeaks the Rat Scout (Mission 3)
+let sq: SqueaksState | null = null;
+const rat = mission.boss?.kind === 'squeaks' ? makeSqueaks() : null;
+if (rat) scene.add(rat.root);
+// acorns in flight, each with a red target ring on the roof where it will land
+const acornPool: { nut: THREE.Group; ring: THREE.Mesh }[] = [];
+const ringGeo = new THREE.RingGeometry(0.55, 0.85, 28);
+function acornSlot(i: number) {
+  while (acornPool.length <= i) {
+    const nut = makeAcorn();
+    nut.scale.setScalar(1.6);
+    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xff3344, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    scene.add(nut, ring);
+    acornPool.push({ nut, ring });
+  }
+  return acornPool[i];
+}
+const POWER_TEXT: Record<Power, string> = {
+  doubleJump: '⚡ NEW POWER: DOUBLE JUMP! Press jump again while you are in the air to jump even higher!',
+  wallRun: '⚡ NEW POWER: WALL RUN! Jump next to a wall with glowing purple paw marks and keep running. Miko runs along the wall! Press jump at the end to leap off.',
+};
+let wallSparkle = 0;
 // Miko's attacks
 let facing = 0;
 let combo = 0;
@@ -244,7 +269,14 @@ function begin(d: Difficulty) {
   obs.reset();
   powers.clear();
   for (const pw of mission.startPowers ?? []) powers.add(pw);
-  boss = mission.boss ? createBoss(mission.boss, Math.round(mission.boss.health * DIFFICULTY[d].bossHealth)) : null;
+  const bossHp = mission.boss ? Math.round(mission.boss.health * DIFFICULTY[d].bossHealth) : 0;
+  boss = mission.boss?.kind === 'brutus' ? createBoss(mission.boss, bossHp) : null;
+  sq = mission.boss?.kind === 'squeaks' ? createSqueaks(mission.boss, bossHp) : null;
+  if (rat) {
+    rat.flag.visible = false;
+    rat.root.visible = true;
+  }
+  $('boss-title').textContent = mission.boss ? `${mission.boss.kind === 'squeaks' ? '🐀' : '🐶'} ${mission.boss.name.toUpperCase()}` : '';
   bossSeen = false;
   scroll.visible = scrollBeam.visible = false;
   $('boss').hidden = true;
@@ -267,6 +299,10 @@ function begin(d: Difficulty) {
 function respawn() {
   if (!state) return;
   if (boss && boss.phase !== 'defeated') Object.assign(boss, { x: boss.data.start[0], z: boss.data.start[1], phase: 'prowl', timer: 0, rage: 0, chain: 0 });
+  if (sq) {
+    sq.acorns.length = 0;
+    sq.throwTimer = Math.max(sq.throwTimer, 1.5);
+  }
   body = makeBody(mission.checkpoints[state.checkpoint] ?? mission.start);
   safeUntil = time + 1.5;
 }
@@ -404,7 +440,87 @@ function simulateBoss(s: MissionState, dt: number): boolean {
     powers.add(boss.data.reward);
     audio.play('win');
     fx.sparkle(body.x, body.y + 1, body.z, 0xffe9a0);
-    toast('⚡ NEW POWER: DOUBLE JUMP! Press jump again while you are in the air to jump even higher!', 6);
+    toast(POWER_TEXT[boss.data.reward], 6);
+  }
+  return false;
+}
+
+// ---------- the Squeaks fight. Returns true if Miko got hurt (and was sent back).
+function damageSqueaks(amount: number) {
+  if (!sq) return;
+  const r = hitSqueaks(sq, amount);
+  if (!r.dealt) return;
+  hitStop = 0.06;
+  shake = 0.25;
+  audio.play('bonk');
+  fx.sparkle(sq.x, sq.y + 1.2, sq.z, 0xffe066);
+  pop(`-${r.dealt}`, sq.x, sq.y + 2, sq.z, r.dealt > 1 ? '#ff9a3c' : '#ffe066', r.dealt > 1);
+  if (r.frantic) toast('😤 Squeaks is FRANTIC! He throws three acorns at once now. Keep moving!', 3.5);
+  if (r.defeated) {
+    fx.puff(sq.x, sq.y, sq.z);
+    shake = 0.6;
+    const a = sq.data.arena;
+    rat!.flag.visible = true;
+    toast('🏆 You beat Squeaks! He waves a white flag and drops the stolen Shadow Paw scroll. Grab it!', 4);
+    pop('Okay, okay! You win! 🏳️', sq.x, sq.y + 2.4, sq.z, '#ffffff', true);
+    scroll.position.set(a.x, a.top + 1.2, a.z);
+    scroll.visible = scrollBeam.visible = true;
+    scrollBeam.position.set(a.x, a.top + 6, a.z);
+    $('boss').hidden = true;
+  }
+}
+
+function simulateSqueaks(s: MissionState, dt: number): boolean {
+  if (!sq) return false;
+  const rules = DIFFICULTY[s.difficulty];
+  const a = sq.data.arena;
+  const onArena = Math.abs(body.x - a.x) < a.w / 2 && Math.abs(body.z - a.z) < a.d / 2 && body.y > a.top - 1;
+  if (onArena && !bossSeen && sq.phase !== 'defeated') {
+    bossSeen = true;
+    $('boss').hidden = false;
+  }
+  bossHintCooldown = Math.max(0, bossHintCooldown - dt);
+  const near = Math.hypot(body.x - sq.x, body.z - sq.z);
+  // the pounce-dash hits once
+  if (time < dashUntil && !dashHit && sq.phase === 'panic' && near < SQUEAKS.radius + 0.9 && Math.abs(body.y - sq.y) < 1.2) {
+    dashHit = true;
+    dashUntil = time;
+    damageSqueaks(2);
+  }
+  // Miko can't walk through Squeaks
+  if (sq.phase !== 'leap' && near < SQUEAKS.radius + 0.3 && near > 0.001 && Math.abs(body.y - sq.y) < SQUEAKS.height) {
+    body.x = sq.x + ((body.x - sq.x) / near) * (SQUEAKS.radius + 0.3);
+    body.z = sq.z + ((body.z - sq.z) / near) * (SQUEAKS.radius + 0.3);
+  }
+  const ground = groundUnder(body.x, body.z, body.y + 0.05, allBoxes()) ?? body.y;
+  for (const e of updateSqueaks(sq, dt, body, ground, rules.guardSpeed, rules.bossStun)) {
+    if (e === 'throw') {
+      audio.play('swipe');
+      bossHint('🎯 A red ring! An acorn is coming. MOVE!');
+    }
+    if (e === 'splat') audio.play('land');
+    if (e === 'eek') {
+      audio.play('bounce');
+      pop('EEK!', sq.x, sq.y + 2.1, sq.z, '#ffffff', true);
+      bossHint('😱 He PANICS! Claw him with F, quick, before he jumps away!');
+    }
+    if (e === 'flee') {
+      audio.play('jump');
+      bossHint('🐀💨 He jumped to another tower! Double jump after him.');
+    }
+    if (e === 'hit-miko' && time > safeUntil) {
+      shake = 0.4;
+      fx.dust(body.x, body.y, body.z, 10);
+      hurt(s, '🌰 Bonk! An acorn got you. When you see a red ring under you, move away!');
+      return true;
+    }
+  }
+  if (scroll.visible && Math.hypot(body.x - scroll.position.x, body.z - scroll.position.z) < 1.2 && Math.abs(body.y + 0.8 - scroll.position.y) < 1.2) {
+    scroll.visible = scrollBeam.visible = false;
+    powers.add(sq.data.reward);
+    audio.play('win');
+    fx.sparkle(body.x, body.y + 1, body.z, 0xffe9a0);
+    toast(POWER_TEXT[sq.data.reward], 7);
   }
   return false;
 }
@@ -420,12 +536,13 @@ function hurt(s: MissionState, text: string) {
 function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; sprint: boolean; boost?: number }, dt: number) {
   const events = obs.update(dt, body);
   const jumpsBefore = body.jumpsUsed;
-  step(body, inp, dt, allBoxes(), maxJumps());
+  step(body, inp, dt, allBoxes(), maxJumps(), powers.has('wallRun'));
   if (body.jumpsUsed === 2 && jumpsBefore === 1) {
     audio.play('bounce');
     fx.sparkle(body.x, body.y + 0.3, body.z, 0x9fe8ff);
   }
   if (boss && simulateBoss(s, dt)) return;
+  if (sq && simulateSqueaks(s, dt)) return;
   if (body.bounced) {
     audio.play('bounce');
     fx.dust(body.x, body.y, body.z, 10);
@@ -536,6 +653,7 @@ function frame(now: number) {
         const inFront = (dx * Math.sin(facing) + dz * Math.cos(facing)) / (d || 1) > 0.2;
         if (d < BOSS.radius + 1.6 && inFront && Math.abs(body.y - boss.y) < 1.4) damageBoss(state, strong ? 2 : 1, false);
       }
+      if (sq && sq.phase === 'panic' && Math.hypot(sq.x - body.x, sq.z - body.z) < SQUEAKS.radius + 1.5 && Math.abs(body.y - sq.y) < 1.2) damageSqueaks(strong ? 2 : 1);
     }
     if (hitStop > 0) {
       hitStop -= dt;
@@ -735,9 +853,59 @@ function frame(now: number) {
     };
     $('boss-state').textContent = moods[ph];
   }
+  if (sq && rat) {
+    const ph = sq.phase;
+    rat.root.position.set(sq.x, sq.y, sq.z);
+    rat.root.rotation.y = Math.atan2(sq.dirX, sq.dirZ);
+    rat.coat.emissiveIntensity = sq.flash > 0 ? 0.8 : 0;
+    rat.lens.color.set(sq.frantic ? 0xff5050 : 0x9fe8ff);
+    rat.lens.emissive.set(sq.frantic ? 0xff2020 : 0x6fe0ff);
+    const panic = ph === 'panic';
+    rat.scared.forEach((e) => (e.visible = panic || ph === 'leap'));
+    rat.sly.forEach((e) => (e.visible = !panic && ph !== 'leap'));
+    // shaking with fear, bouncing while he waits, curled up while leaping
+    rat.body.position.set(panic ? Math.sin(time * 60) * 0.04 : 0, ph === 'perched' ? Math.abs(Math.sin(time * 4)) * 0.05 : 0, 0);
+    rat.body.rotation.x = ph === 'leap' ? -0.6 : panic ? 0.15 : 0;
+    rat.ears.forEach((e, i) => (e.rotation.x = panic ? -0.6 : Math.sin(time * 3 + i) * 0.1));
+    const pull = ph === 'perched' && sq.throwTimer < 0.45 ? 1 - sq.throwTimer / 0.45 : 0;
+    rat.slingArm.rotation.set(-1.2 - pull * 0.6, 0, -0.2);
+    rat.flagArm.rotation.set(ph === 'defeated' ? -2.6 : panic ? -2.2 : -0.3, 0, ph === 'defeated' ? 0.3 + Math.sin(time * 8) * 0.35 : panic ? Math.sin(time * 30) * 0.3 : 0.3);
+    rat.tail.rotation.y = Math.sin(time * (panic ? 20 : 3)) * 0.4;
+    rat.head.rotation.z = ph === 'defeated' ? Math.sin(time * 2) * 0.15 : 0;
+    // acorns and their red rings (the ring grows brighter as the acorn gets close)
+    acornPool.forEach((p) => (p.nut.visible = p.ring.visible = false));
+    sq.acorns.forEach((a, i) => {
+      const p = acornSlot(i);
+      const [x, y, z] = acornPoint(a);
+      p.nut.position.set(x, y, z);
+      p.nut.rotation.x = time * 12;
+      p.nut.visible = p.ring.visible = true;
+      const k = Math.min(1, a.t / a.flight);
+      p.ring.position.set(a.tx, a.ty + 0.04, a.tz);
+      p.ring.scale.setScalar(1.25 - k * 0.3);
+      (p.ring.material as THREE.MeshBasicMaterial).opacity = 0.35 + k * 0.6 + Math.sin(time * 20) * 0.05;
+    });
+    $('boss-fill').style.width = `${(sq.hp / sq.maxHp) * 100}%`;
+    $('boss-hp').textContent = `${sq.hp} / ${sq.maxHp}`;
+    const moods: Record<string, string> = {
+      perched: sq.frantic ? '😤 FRANTIC! Three acorns at a time. Keep moving!' : '🐀 On his tower. Dodge the red rings and DOUBLE JUMP up!',
+      panic: '😱 PANIC! Claw him now with F!',
+      leap: '💨 Jumping to another tower...',
+      defeated: '',
+    };
+    $('boss-state').textContent = moods[ph];
+  }
+  // wall run: lean into the wall and leave a trail of purple sparkles
+  if (state && state.status === 'playing') {
+    miko.root.rotation.z = body.onWall ? Math.sin(time * 30) * 0.05 + 0.25 * (body.x > 0 ? -1 : 1) : 0;
+    if (body.onWall && (wallSparkle -= dt) <= 0) {
+      wallSparkle = 0.06;
+      fx.sparkle(drawPos.x, drawPos.y + 0.4, drawPos.z, 0xb07cff);
+    }
+  }
   if (scroll.visible) {
     scroll.rotation.y = time * 2;
-    scroll.position.y = (boss?.data.arena.top ?? 0) + 1.2 + Math.sin(time * 3) * 0.15;
+    scroll.position.y = (mission.boss?.arena.top ?? 0) + 1.2 + Math.sin(time * 3) * 0.15;
   }
   obsView.update(time);
   world.update(time, dt);
@@ -794,6 +962,9 @@ requestAnimationFrame(frame);
   },
   get boss() {
     return boss;
+  },
+  get squeaks() {
+    return sq;
   },
   get powers() {
     return [...powers];

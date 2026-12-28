@@ -14,22 +14,34 @@ export type BossPhase = 'prowl' | 'angry' | 'charge' | 'dazed' | 'tired' | 'swat
 export type BossEvent = 'angry' | 'charge' | 'crash' | 'skid' | 'swat-windup' | 'hit-miko' | 'lost' | 'found' | 'calm' | 'furious';
 export type Power = 'doubleJump' | 'wallRun';
 
+/** A tall stack of crates Squeaks the Rat Scout sits on. Too high for one jump: you need the Double Jump. */
+export interface Perch {
+  x: number;
+  z: number;
+  /** Height of the stack above the arena roof. */
+  height: number;
+}
+
 export interface BossData {
-  kind: 'brutus';
+  kind: 'brutus' | 'squeaks';
   name: string;
   /** The roof Brutus lives on. He never leaves it. */
   arena: { x: number; z: number; w: number; d: number; top: number };
   start: [number, number];
   /** Health on Medium. Easy and Hard scale it. */
   health: number;
-  /** The power Miko learns from the scroll Brutus gives back. */
+  /** The power Miko learns from the scroll the boss gives back. */
   reward: Power;
+  /** Squeaks only: the crate towers he hops between. */
+  perches?: Perch[];
 }
 
 export interface Crate {
   x: number;
   z: number;
   size: number;
+  /** A stack of crates this tall (default: one crate, as tall as it is wide). */
+  height?: number;
 }
 
 export const BOSS = {
@@ -386,4 +398,4 @@ export function hitBoss(b: BossState, amount: number, fromX: number, fromZ: numb
 
 /** Solid boxes for the crates (Miko can stand on them). */
 export const crateBoxes = (crates: Crate[], top: number): Box[] =>
-  crates.map((c) => ({ min: [c.x - c.size / 2, top, c.z - c.size / 2], max: [c.x + c.size / 2, top + c.size, c.z + c.size / 2] }));
+  crates.map((c) => ({ min: [c.x - c.size / 2, top, c.z - c.size / 2], max: [c.x + c.size / 2, top + (c.height ?? c.size), c.z + c.size / 2] }));

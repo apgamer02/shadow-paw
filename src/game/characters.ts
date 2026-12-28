@@ -429,3 +429,184 @@ export function makeScroll(): THREE.Group {
   g.add(band);
   return g;
 }
+
+export interface SqueaksModel {
+  root: THREE.Group;
+  /** Bobs and shakes (panic). */
+  body: THREE.Group;
+  head: THREE.Group;
+  /** The arm holding the slingshot; it pulls back before a throw. */
+  slingArm: THREE.Group;
+  /** The other arm, waving the white flag when he gives up. */
+  flagArm: THREE.Group;
+  flag: THREE.Object3D;
+  ears: THREE.Object3D[];
+  tail: THREE.Object3D;
+  /** His fur, flashes when hit. */
+  coat: THREE.MeshPhysicalMaterial;
+  /** Goggle lenses: glow cyan normally, red when frantic. */
+  lens: THREE.MeshStandardMaterial;
+  /** Wide scared eyes, shown while he panics. */
+  scared: THREE.Object3D[];
+  /** Sly half-closed eyes, shown the rest of the time. */
+  sly: THREE.Object3D[];
+}
+
+/** Squeaks the Rat Scout: a skinny, quick rat with flying goggles, a green scout bandana and a slingshot. */
+export function makeSqueaks(): SqueaksModel {
+  const root = new THREE.Group();
+  const bodyG = new THREE.Group();
+  root.add(bodyG);
+  const coat = new THREE.MeshPhysicalMaterial({ color: 0x8a7a68, roughness: 0.85, sheen: 1, sheenColor: 0xd8c8b0, sheenRoughness: 0.45, emissive: 0xffffff, emissiveIntensity: 0 });
+  const belly = fur(0xc8b8a0, 0xffffff);
+  const pink = plain(0xe89aa8, 0, 0.5);
+  const dark = plain(0x14110e, 0, 0.4);
+  const bandana = new THREE.MeshPhysicalMaterial({ color: 0x2f8a4a, roughness: 0.6, sheen: 1, sheenColor: 0x9affb0 });
+  const brass = plain(0xc89a40, 0, 0.3, 0.9);
+  const lens = new THREE.MeshStandardMaterial({ color: 0x9fe8ff, emissive: 0x6fe0ff, emissiveIntensity: 1.2, roughness: 0.1 });
+  const wood = plain(0x7a4e2a, 0, 0.6);
+
+  // skinny body, standing up on two legs like a scout on lookout
+  capsule(bodyG, coat, 0.17, 0.32, [0, 0.62, 0]);
+  ball(bodyG, belly, [0, 0.58, 0.1], [0.13, 0.2, 0.09]);
+  // little backpack full of acorns
+  ball(bodyG, plain(0x6a4a2a, 0, 0.7), [0, 0.68, -0.18], [0.15, 0.18, 0.1]);
+  for (const [x, y] of [[-0.06, 0.86], [0.06, 0.88], [0, 0.9]]) ball(bodyG, plain(0x9a5a22, 0, 0.5), [x, y, -0.2], [0.05, 0.06, 0.05], [0, 0, 0], true);
+  // green scout bandana around the neck, with a knot and flapping ends
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.045, 8, 24), bandana);
+  scarf.position.set(0, 0.86, 0);
+  scarf.rotation.x = Math.PI / 2;
+  bodyG.add(scarf);
+  ribbon(bodyG, bandana, [0, 0.86, -0.13], [0.9, 0.3, 0], 0.22, 0.08);
+  ribbon(bodyG, bandana, [0, 0.86, -0.13], [1.1, -0.3, 0], 0.18, 0.07);
+
+  // head: round with a long pointy snout
+  const head = new THREE.Group();
+  head.position.set(0, 1.05, 0.04);
+  bodyG.add(head);
+  ball(head, coat, [0, 0, 0], [0.18, 0.16, 0.18]);
+  const snout = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 18), coat);
+  snout.rotation.x = Math.PI / 2;
+  snout.position.set(0, -0.04, 0.24);
+  snout.castShadow = true;
+  head.add(snout);
+  ball(head, pink, [0, -0.04, 0.4], [0.035, 0.03, 0.03], [0, 0, 0], true);
+  // two big buck teeth
+  for (const side of [-1, 1]) {
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.015), plain(0xfff8e8, 0, 0.3));
+    tooth.position.set(side * 0.017, -0.11, 0.32);
+    head.add(tooth);
+  }
+  const ears: THREE.Object3D[] = [];
+  const scared: THREE.Object3D[] = [];
+  const sly: THREE.Object3D[] = [];
+  for (const side of [-1, 1]) {
+    // big round ears
+    const ear = new THREE.Group();
+    ear.position.set(side * 0.15, 0.13, -0.02);
+    ear.rotation.z = side * -0.4;
+    ball(ear, coat, [0, 0.07, 0], [0.1, 0.1, 0.03]);
+    ball(ear, pink, [0, 0.07, 0.012], [0.075, 0.075, 0.02], [0, 0, 0], true);
+    head.add(ear);
+    ears.push(ear);
+    // sly yellow eyes, half closed
+    const s = ball(head, plain(0xffd23a, 1.2, 0.2), [side * 0.08, 0.03, 0.15], [0.045, 0.025, 0.03], [0, side * 0.3, side * -0.25], true);
+    sly.push(s);
+    // wide scared eyes
+    const w = new THREE.Group();
+    w.position.set(side * 0.08, 0.04, 0.15);
+    ball(w, plain(0xffffff, 0, 0.2), [0, 0, 0], [0.06, 0.07, 0.04], [0, 0, 0], true);
+    ball(w, dark, [0, 0, 0.03], [0.022, 0.026, 0.015], [0, 0, 0], true);
+    w.visible = false;
+    head.add(w);
+    scared.push(w);
+    // whiskers
+    for (const dy of [0, -0.03]) {
+      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.002, 0.3, 4), plain(0xe8e0d0));
+      wh.position.set(side * 0.12, -0.04 + dy, 0.33);
+      wh.rotation.set(0, side * 0.5, Math.PI / 2 + side * 0.1);
+      head.add(wh);
+    }
+  }
+  // flying goggles pushed up on the forehead, with glowing lenses
+  for (const side of [-1, 1]) {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.016, 8, 18), brass);
+    rim.position.set(side * 0.065, 0.13, 0.12);
+    rim.rotation.x = -0.5;
+    head.add(rim);
+    const l = new THREE.Mesh(new THREE.CircleGeometry(0.045, 18), lens);
+    l.position.set(side * 0.065, 0.135, 0.128);
+    l.rotation.x = -0.5;
+    head.add(l);
+  }
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.014, 6, 28), plain(0x3a2a1a, 0, 0.6));
+  strap.position.set(0, 0.1, 0);
+  strap.rotation.x = Math.PI / 2 - 0.4;
+  head.add(strap);
+
+  // legs with big feet
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.09, 0.36, 0);
+    capsule(leg, coat, 0.055, 0.18, [0, -0.15, 0]);
+    ball(leg, pink, [0, -0.33, 0.06], [0.05, 0.03, 0.11]);
+    bodyG.add(leg);
+  }
+  // right arm with a slingshot
+  const slingArm = new THREE.Group();
+  slingArm.position.set(0.17, 0.82, 0.04);
+  slingArm.rotation.set(-1.2, 0, -0.2);
+  capsule(slingArm, coat, 0.04, 0.2, [0, -0.13, 0]);
+  const fork = new THREE.Group();
+  fork.position.set(0, -0.3, 0);
+  sblockish(fork, wood, [0.025, 0.14, 0.025], [0, -0.05, 0]);
+  sblockish(fork, wood, [0.02, 0.1, 0.02], [-0.035, -0.15, 0], 0.4);
+  sblockish(fork, wood, [0.02, 0.1, 0.02], [0.035, -0.15, 0], -0.4);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 6, 12, Math.PI), plain(0xc0283a, 0, 0.5));
+  band.position.set(0, -0.2, 0);
+  band.rotation.z = Math.PI;
+  fork.add(band);
+  slingArm.add(fork);
+  bodyG.add(slingArm);
+  // left arm, holds a little white flag (only when he gives up)
+  const flagArm = new THREE.Group();
+  flagArm.position.set(-0.17, 0.82, 0.04);
+  flagArm.rotation.set(-0.3, 0, 0.3);
+  capsule(flagArm, coat, 0.04, 0.2, [0, -0.13, 0]);
+  const flag = new THREE.Group();
+  flag.position.set(0, -0.28, 0);
+  sblockish(flag, wood, [0.015, 0.6, 0.015], [0, -0.25, 0]);
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.18), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.25, side: THREE.DoubleSide }));
+  cloth.position.set(0.14, -0.5, 0);
+  flag.add(cloth);
+  flag.visible = false;
+  flagArm.add(flag);
+  bodyG.add(flagArm);
+  // long curly tail
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.42, -0.12);
+  tube(tail, pink, [[0, 0, 0], [0, -0.1, -0.25], [0.15, 0, -0.5], [0.05, 0.25, -0.65], [-0.1, 0.3, -0.55]], 0.02);
+  bodyG.add(tail);
+  root.scale.setScalar(1.5);
+  return { root, body: bodyG, head, slingArm, flagArm, flag, ears, tail, coat, lens, scared, sly };
+}
+
+function sblockish(parent: THREE.Object3D, material: THREE.Material, size: [number, number, number], pos: [number, number, number], rotZ = 0): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+  m.position.set(...pos);
+  m.rotation.z = rotZ;
+  m.castShadow = true;
+  parent.add(m);
+  return m;
+}
+
+/** An acorn Squeaks flings with his slingshot. */
+export function makeAcorn(): THREE.Group {
+  const g = new THREE.Group();
+  ball(g, plain(0xa8642a, 0.15, 0.4), [0, 0, 0], [0.16, 0.19, 0.16]);
+  ball(g, plain(0x5a3a1e, 0, 0.9), [0, 0.11, 0], [0.18, 0.09, 0.18]);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.08, 6), plain(0x5a3a1e));
+  stem.position.y = 0.2;
+  g.add(stem);
+  return g;
+}
