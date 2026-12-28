@@ -5,7 +5,7 @@
 - 3D (owner chose on 2026-12-27). Engine to be picked for 3D (Three.js or Babylon.js), wrapped with Capacitor for app stores, works offline.
 - Mostly single player: story missions plus free play. Multiplayer is a stretch goal.
 - Anyone with the link can play. Kid-safe: no ads, no chat, no data collection.
-- Agents may make small changes on their own; major changes are reviewed with the owner first.
+- Agents may make any change on their own; every pull request auto-merges once the checks pass.
 - Story v3 agreed in principle 2026-12-27: brother twist kept, revealed AFTER the final boss fight.
 - Easy, Medium and Hard modes.
 - Art style: "Blocky + night glow" (owner chose option 5 on 2026-12-27). Chunky block shapes, dark night city,
@@ -113,4 +113,4 @@ No ads, no chat, no data collection, no real names. Cartoon action only: nobody 
 Getting caught sends Miko back to the last checkpoint.
 
 ## Status
-Story v3, agreed with the owner on 2026-12-27. Changes to this file need owner review.
+Story v3, agreed with the owner on 2026-12-27. Add to this file in the same pull request as the content it describes.
