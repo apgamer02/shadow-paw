@@ -448,34 +448,22 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
   const crateTrim = mat(0x5a3a22);
   for (const c of mission.crates ?? []) {
     const base = roofUnder(mission.roofs, c.x, c.z)?.top ?? 0;
-    // a tower is a stack of crates; one crate when it has no height
+    // a tower is a stack of crates; one crate when it has no height.
+    // No two visible faces may sit in the same spot (that made the crates flicker), so:
+    //  - crates sit straight on top of each other (no little turns that cut into each other)
+    //  - a wooden band covers every joint and the top, and the corner posts stop short of the bands
     const total = c.height ?? c.size;
     const n = Math.max(1, Math.round(total / c.size));
     const h = total / n;
     for (let k = 0; k < n; k++) {
-      const top = base + k * h;
-      // each crate in a stack is turned a little, so it looks piled up by hand
-      const g = new THREE.Group();
-      g.position.set(c.x, top, c.z);
-      g.rotation.y = k === 0 ? 0 : (k % 2 ? 0.07 : -0.05);
-      const box = new THREE.Mesh(topTiledBox(c.size, h, c.size, c.size), crateMat);
-      box.position.y = h / 2;
-      box.castShadow = box.receiveShadow = true;
-      g.add(box);
-      for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, h + 0.02, 0.12), crateTrim);
-        post.position.set((sx * c.size) / 2, h / 2, (sz * c.size) / 2);
-        g.add(post);
-      }
-      for (const y of [h - 0.06, 0.06]) {
-        const rim = new THREE.Mesh(new THREE.BoxGeometry(c.size + 0.02, 0.12, c.size + 0.02), crateTrim);
-        rim.position.y = y;
-        g.add(rim);
-      }
-      scene.add(g);
+      const y0 = base + k * h;
+      staticMesh(scene, topTiledBox(c.size, h, c.size, c.size), crateMat, [c.x, y0 + h / 2, c.z], true);
+      for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) sblock(scene, [0.12, h - 0.14, 0.12], crateTrim, [c.x + (sx * c.size) / 2, y0 + h / 2, c.z + (sz * c.size) / 2], true);
+      sblock(scene, [c.size + 0.03, 0.12, c.size + 0.03], crateTrim, [c.x, y0 + h, c.z], true);
     }
-    // the top of a tall tower gets a soft landable edge, so you can see you can stand there
-    if (n > 1) addLandableEdges(scene, { x: c.x, z: c.z, w: c.size, d: c.size, top: base + total }, edgeMat);
+    sblock(scene, [c.size + 0.03, 0.12, c.size + 0.03], crateTrim, [c.x, base + 0.07, c.z], true);
+    // the top of a tall tower gets a soft landable edge, just above the top band
+    if (n > 1) addLandableEdges(scene, { x: c.x, z: c.z, w: c.size + 0.03, d: c.size + 0.03, top: base + total + 0.07 }, edgeMat);
   }
 
   batchStatic(scene);
