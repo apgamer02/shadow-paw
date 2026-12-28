@@ -103,6 +103,18 @@ The owner does not want Mario-style "jump on the head" boss fights. Bosses are f
 - They give up, share their cheese, and drop the scroll. **Grappling Yarn:** jump near a glowing pink hook and press
   jump again: the yarn swings Miko to it and flings her on.
 
+## Chapter 2, Mission 2: Big Cheese's Robot (built 2026-12-28)
+- **Place:** the cheese factory at the back of the Night Market. Cheese presses that shake, then slam down.
+  A pulley lantern: a yarn hook that slides along a wire, so you time the swing.
+- **Big Cheese**, the boss of the market rats (chubby, with a little gold crown), drives a giant cheese robot.
+  It stomps after Miko. When it lifts a foot it STOMPS and a shockwave ring rolls across the floor: jump it.
+  After two stomps it OVERHEATS: steam, and its glowing gears pop out. They are too high to claw, so Miko jumps near the
+  robot and presses jump again: the Grappling Yarn yanks a gear out. With half the gears gone it is FURIOUS
+  (faster, three stomps). When the last gear is out the robot sits down, Big Cheese climbs out and waves a white napkin.
+- **Glide Cape:** jump, double jump, then press jump once more to open the cape: Miko floats down slowly and flies far.
+  Warm air rising from food stalls lifts her up while the cape is open. The last part of the mission has gaps too wide
+  for a double jump and one too wide even for gliding without the warm air.
+
 ## Rat Gang lookouts (owner decision 2026-12-27)
 The player can either escape them or get rid of them:
 - **Escape:** sneak past while a lookout walks away.

@@ -8,7 +8,8 @@ import { Audio } from './engine/audio';
 import { Effects } from './game/fx';
 import { CRUMBLE_SHAKE, Obstacles } from './game/obstacles';
 import { ObstacleView } from './game/obstacle-view';
-import { animateCat, makeAcorn, makeCat, makeCheeseTwin, makeCheeseWheel, makeDog, makeScroll, makeSqueaks, makeStinkyCheese, makeYarnHook } from './game/characters';
+import { animateCat, makeAcorn, makeCape, makeCat, makeCheeseRobot, makeCheeseTwin, makeCheeseWheel, makeDog, makeScroll, makeSqueaks, makeStinkyCheese, makeYarnHook, type RobotModel } from './game/characters';
+import { createRobot, gearInReach, gearPoint, pushOut, ROBOT, robotHp, robotMaxHp, updateRobot, yankGear, type RobotState } from './game/robot';
 import { createTwins, hitTwin, lobPoint, towerTop, TWINS, twinsHp, twinsMaxHp, updateTwins, type TwinsState } from './game/twins';
 import { acornPoint, createSqueaks, hitSqueaks, SQUEAKS, updateSqueaks, type SqueaksState } from './game/squeaks';
 import { BOSS, createBoss, hitBoss, updateBoss, type BossState, type Power } from './game/boss';
@@ -104,6 +105,7 @@ function acornSlot(i: number) {
 const POWER_TEXT: Record<Power, string> = {
   doubleJump: '⚡ NEW POWER: DOUBLE JUMP! Press jump again while you are in the air to jump even higher!',
   grapplingYarn: '⚡ NEW POWER: GRAPPLING YARN! Jump near a glowing pink hook, then press jump AGAIN: your yarn swings you to it, and you fly on!',
+  glideCape: '⚡ NEW POWER: GLIDE CAPE! Jump, double jump, then press jump ONE more time: your cape opens and you float down slowly and fly far. Open it over warm air to rise up!',
   wallRun: '⚡ NEW POWER: WALL RUN! Jump next to a wall with glowing purple paw marks and keep running. Miko runs along the wall! Press jump at the end to leap off.',
 };
 let wallSparkle = 0;
@@ -134,16 +136,52 @@ function lobSlot(i: number) {
 }
 
 // ---------- yarn hooks (Grappling Yarn power)
-const hookModels = (mission.hooks ?? []).map((h) => {
+const allHooks = [...(mission.hooks ?? []), ...obs.hookPoints];
+const hookModels = allHooks.map((h) => {
   const m = makeYarnHook();
   m.position.set(...h);
   scene.add(m);
   return m;
 });
+// the wire a pulley lantern slides along
+for (const h of mission.slideHooks ?? []) {
+  const a = new THREE.Vector3(...h.from).add(new THREE.Vector3(0, 0.55, 0));
+  const b = new THREE.Vector3(...h.to).add(new THREE.Vector3(0, 0.55, 0));
+  const dir = b.clone().sub(a);
+  const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, dir.length() + 3, 6), new THREE.MeshBasicMaterial({ color: 0x9aa3c0 }));
+  wire.position.copy(a).add(b).multiplyScalar(0.5);
+  wire.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  scene.add(wire);
+}
 const yarnLine = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 6), new THREE.MeshBasicMaterial({ color: 0xff7ad8 }));
 yarnLine.visible = false;
 scene.add(yarnLine);
-const yarnHooks = () => (powers.has('grapplingYarn') ? (mission.hooks ?? []) : []);
+const yarnHooks = () => (powers.has('grapplingYarn') ? allHooks : []);
+
+// ---------- Big Cheese's robot (Chapter 2, Mission 2)
+let rb: RobotState | null = null;
+let robotModel: RobotModel | null = null;
+/** Gears yanked out, flying off in an arc. */
+const flyingGears: { g: THREE.Group; vx: number; vy: number; vz: number; t: number }[] = [];
+/** The yarn shows for a moment when it yanks a gear. */
+let yankLine: { to: THREE.Vector3; t: number } | null = null;
+const wavePool: THREE.Mesh[] = [];
+function waveSlot(i: number) {
+  while (wavePool.length <= i) {
+    const w = new THREE.Mesh(
+      new THREE.CylinderGeometry(1, 1, ROBOT.waveHeight, 48, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffb020, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    scene.add(w);
+    wavePool.push(w);
+  }
+  return wavePool[i];
+}
+// Miko's Glide Cape
+const cape = makeCape();
+cape.position.set(0, 1.12, -0.2);
+miko.body.add(cape);
+cape.visible = false;
 // Miko's attacks
 let facing = 0;
 let combo = 0;
@@ -312,12 +350,21 @@ function begin(d: Difficulty) {
   boss = mission.boss?.kind === 'brutus' ? createBoss(mission.boss, bossHp) : null;
   sq = mission.boss?.kind === 'squeaks' ? createSqueaks(mission.boss, bossHp) : null;
   tw = mission.boss?.kind === 'twins' ? createTwins(mission.boss, bossHp) : null;
+  rb = mission.boss?.kind === 'robot' ? createRobot(mission.boss, bossHp) : null;
+  if (robotModel) scene.remove(robotModel.root);
+  robotModel = rb ? makeCheeseRobot(rb.gears.length, ROBOT.gearOut, ROBOT.gearHeight) : null;
+  if (robotModel) {
+    scene.add(robotModel.root);
+    robotModel.gears.forEach((g, k) => robotModel!.sockets[k].add(g));
+  }
+  for (const f of flyingGears) scene.remove(f.g);
+  flyingGears.length = 0;
   twinModels.forEach((t) => (t.slice.visible = false));
   if (rat) {
     rat.flag.visible = false;
     rat.root.visible = true;
   }
-  $('boss-title').textContent = mission.boss ? `${({ squeaks: '🐀', twins: '🧀', brutus: '🐶' } as const)[mission.boss.kind]} ${mission.boss.name.toUpperCase()}` : '';
+  $('boss-title').textContent = mission.boss ? `${({ squeaks: '🐀', twins: '🧀', brutus: '🐶', robot: '🤖' } as const)[mission.boss.kind]} ${mission.boss.name.toUpperCase()}` : '';
   bossSeen = false;
   scroll.visible = scrollBeam.visible = false;
   $('boss').hidden = true;
@@ -340,6 +387,10 @@ function begin(d: Difficulty) {
 function respawn() {
   if (!state) return;
   if (boss && boss.phase !== 'defeated') Object.assign(boss, { x: boss.data.start[0], z: boss.data.start[1], phase: 'prowl', timer: 0, rage: 0, chain: 0 });
+  if (rb) {
+    rb.waves.length = 0;
+    if (!rb.defeated) Object.assign(rb, { x: rb.data.start[0], z: rb.data.start[1], phase: 'walk', timer: ROBOT.walkTime, stomps: 0 });
+  }
   if (tw) {
     tw.wheels.length = 0;
     tw.lobs.length = 0;
@@ -658,6 +709,89 @@ function simulateTwins(s: MissionState, dt: number): boolean {
   return false;
 }
 
+// ---------- the Big Cheese robot fight. Returns true if Miko got hurt (and was sent back).
+function pullGear(k: number) {
+  if (!rb || !robotModel) return;
+  const [gx, gy, gz] = gearPoint(rb, k);
+  const r = yankGear(rb, k);
+  if (!r.ok) return;
+  // the gear flies off toward Miko and away
+  const g = robotModel.gears[k];
+  robotModel.sockets[k].remove(g);
+  g.position.set(gx, gy, gz);
+  scene.add(g);
+  const dx = body.x - gx;
+  const dz = body.z - gz;
+  const d = Math.hypot(dx, dz) || 1;
+  flyingGears.push({ g, vx: (dx / d) * 3 + (Math.random() - 0.5) * 2, vy: 7, vz: (dz / d) * 3 + (Math.random() - 0.5) * 2, t: 0 });
+  yankLine = { to: new THREE.Vector3(gx, gy, gz), t: 0.3 };
+  hitStop = 0.08;
+  shake = 0.35;
+  audio.play('shoo');
+  fx.sparkle(gx, gy, gz, 0xffb52e);
+  pop('-1 GEAR!', gx, gy + 0.8, gz, '#ffb52e', true);
+  if (r.furious) toast('😡 Big Cheese is FURIOUS! The robot walks faster and stomps THREE times. Keep jumping!', 3.5);
+  else if (!r.defeated) toast('⚙ Yank! The robot wobbles. Pull out every gear!', 2.5);
+  if (r.defeated) {
+    robotModel.pilot.slice.visible = true;
+    fx.puff(rb.x, rb.data.arena.top + 2, rb.z);
+    shake = 0.7;
+    const a = rb.data.arena;
+    toast('🏆 The robot sits down with a CLUNK! Big Cheese climbs out and drops the stolen Shadow Paw scroll. Grab it!', 4.5);
+    pop('Okay, okay! You win! 🧀', rb.x, a.top + 4.6, rb.z, '#ffffff', true);
+    // the scroll drops on the floor beside the robot, on Miko's side (the robot itself is solid)
+    const dx = body.x - rb.x;
+    const dz = body.z - rb.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const sx = Math.max(a.x - a.w / 2 + 1, Math.min(a.x + a.w / 2 - 1, rb.x + (dx / d) * 3));
+    const sz = Math.max(a.z - a.d / 2 + 1, Math.min(a.z + a.d / 2 - 1, rb.z + (dz / d) * 3));
+    scroll.position.set(sx, a.top + 1.2, sz);
+    scroll.visible = scrollBeam.visible = true;
+    scrollBeam.position.set(sx, a.top + 6, sz);
+    $('boss').hidden = true;
+  }
+}
+
+function simulateRobot(s: MissionState, dt: number): boolean {
+  if (!rb) return false;
+  const rules = DIFFICULTY[s.difficulty];
+  const a = rb.data.arena;
+  const onArena = Math.abs(body.x - a.x) < a.w / 2 && Math.abs(body.z - a.z) < a.d / 2 && body.y > a.top - 1;
+  if (onArena && !bossSeen && !rb.defeated) {
+    bossSeen = true;
+    $('boss').hidden = false;
+  }
+  bossHintCooldown = Math.max(0, bossHintCooldown - dt);
+  pushOut(rb, body);
+  for (const e of updateRobot(rb, dt, body, rules.guardSpeed, rules.bossStun)) {
+    if (e === 'windup') bossHint('🦶 The robot lifts its foot... get ready to JUMP!');
+    if (e === 'stomp') {
+      audio.play('land');
+      shake = Math.max(shake, 0.3);
+      fx.dust(rb.x, a.top, rb.z, 14);
+    }
+    if (e === 'stuck') {
+      audio.play('crack');
+      bossHint('♨ It OVERHEATED! Gears are out. Jump near the robot and press jump again to yank one!');
+    }
+    if (e === 'recover') bossHint('🤖 It cooled down. Wait for the next stomps!');
+    if (e === 'hit-miko' && time > safeUntil) {
+      shake = 0.4;
+      fx.dust(body.x, body.y, body.z, 10);
+      hurt(s, '💥 Bump! Jump over the shockwave rings when the robot stomps.');
+      return true;
+    }
+  }
+  if (scroll.visible && Math.hypot(body.x - scroll.position.x, body.z - scroll.position.z) < 1.2 && Math.abs(body.y + 0.8 - scroll.position.y) < 1.2) {
+    scroll.visible = scrollBeam.visible = false;
+    powers.add(rb.data.reward);
+    audio.play('win');
+    fx.sparkle(body.x, body.y + 1, body.z, 0xffe9a0);
+    toast(POWER_TEXT[rb.data.reward], 8);
+  }
+  return false;
+}
+
 // ---------- one physics step
 function hurt(s: MissionState, text: string) {
   loseHeart(s);
@@ -670,7 +804,12 @@ function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; s
   const events = obs.update(dt, body);
   const jumpsBefore = body.jumpsUsed;
   const swingingBefore = body.grapple;
-  step(body, { ...inp, wind: obs.wind }, dt, allBoxes(), maxJumps(), powers.has('wallRun'), yarnHooks());
+  const glidingBefore = body.gliding;
+  step(body, { ...inp, wind: obs.wind, lift: obs.lift }, dt, allBoxes(), maxJumps(), powers.has('wallRun'), yarnHooks(), powers.has('glideCape'));
+  if (body.gliding && !glidingBefore) {
+    audio.play('bounce');
+    fx.sparkle(body.x, body.y + 1, body.z, 0xff5060);
+  }
   if (body.grapple && !swingingBefore) {
     audio.play('swipe');
     fx.sparkle(body.x, body.y + 0.6, body.z, 0xff7ad8);
@@ -682,6 +821,7 @@ function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; s
   if (boss && simulateBoss(s, dt)) return;
   if (sq && simulateSqueaks(s, dt)) return;
   if (tw && simulateTwins(s, dt)) return;
+  if (rb && simulateRobot(s, dt)) return;
   if (body.bounced) {
     audio.play('bounce');
     fx.dust(body.x, body.y, body.z, 10);
@@ -709,6 +849,7 @@ function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; s
   if (time > safeUntil && events.includes('laser')) return hurt(s, '🚨 You tripped the Rat Gang laser! Run under it when it is high, or jump over it when it is low.');
   if (time > safeUntil && events.includes('swing')) return hurt(s, '🪧 Bonk! The swinging sign knocked you back. Wait until it swings to the side.');
   if (time > safeUntil && events.includes('pot')) return hurt(s, '🪴 Bonk! A flower pot! When you see a growing shadow, step out of it.');
+  if (time > safeUntil && events.includes('press')) return hurt(s, '🧀 Squish! The cheese press came down. Wait for it to go UP, then run under it.');
   if (time > safeUntil && events.includes('barrel')) return hurt(s, '🛢 A barrel rolled into you! Jump over them as they come.');
   if (hasFallen(body)) {
     loseHeart(s);
@@ -799,6 +940,14 @@ function frame(now: number) {
           if (tw!.twins[i].phase === 'cornered' && Math.hypot(p.x - body.x, p.z - body.z) < 2.6 && Math.abs(body.y - towerTop(tw!, p)) < 1.2) damageTwin(i, strong ? 2 : 1);
         });
       if (sq && sq.phase === 'panic' && Math.hypot(sq.x - body.x, sq.z - body.z) < SQUEAKS.radius + 1.5 && Math.abs(body.y - sq.y) < 1.2) damageSqueaks(strong ? 2 : 1);
+    }
+    // GRAPPLING YARN on the robot: in the air near an overheated robot, a jump press yanks a gear out
+    if (rb && inp.jump && !body.onGround && powers.has('grapplingYarn') && !body.grapple) {
+      const k = gearInReach(rb, body);
+      if (k >= 0) {
+        pullGear(k);
+        inp.jump = false;
+      }
     }
     if (hitStop > 0) {
       hitStop -= dt;
@@ -1108,20 +1257,32 @@ function frame(now: number) {
         ? `😤 ${roller.name} is FURIOUS! Two wheels at a time!`
         : `🧀 ${roller.name} rolls cheese. Wall Run up a tower to corner a twin!`;
   }
+  if (rb && robotModel) drawRobot(rb, robotModel, dt);
+  // the Glide Cape: folded on Miko's back, spread wide while gliding
+  cape.visible = powers.has('glideCape');
+  if (cape.visible) {
+    const open = body.gliding ? 1 : 0;
+    cape.scale.setScalar(0.45 + open * 1.1);
+    cape.rotation.x = open ? -1.25 + Math.sin(time * 18) * 0.06 : -0.2 + Math.sin(time * 4) * 0.05;
+  }
   // yarn hooks glow when you have the power, and sparkle when one is in reach
   if (hookModels.length) {
     const have = powers.has('grapplingYarn');
-    const reach = have && !body.onGround ? hookInReach(body, mission.hooks ?? []) : null;
+    const reach = have && !body.onGround ? hookInReach(body, allHooks) : null;
     hookModels.forEach((m, i) => {
+      m.position.set(...allHooks[i]);
       const ring = m.getObjectByName('ring')!;
       ring.rotation.y = time * 2;
-      const near = reach === (mission.hooks ?? [])[i];
+      const near = reach === allHooks[i];
       m.scale.setScalar(have ? (near ? 1.35 + Math.sin(time * 16) * 0.08 : 1) : 0.7);
     });
-    yarnLine.visible = !!body.grapple;
-    if (body.grapple) {
+  }
+  if (yankLine && (yankLine.t -= dt) <= 0) yankLine = null;
+  yarnLine.visible = !!body.grapple || !!yankLine;
+  {
+    if (body.grapple || yankLine) {
       const from = new THREE.Vector3(drawPos.x, drawPos.y + 0.8, drawPos.z);
-      const to = new THREE.Vector3(...body.grapple);
+      const to = body.grapple ? new THREE.Vector3(...body.grapple) : yankLine!.to;
       yarnLine.position.copy(from).add(to).multiplyScalar(0.5);
       yarnLine.scale.set(1, from.distanceTo(to), 1);
       yarnLine.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
@@ -1170,7 +1331,83 @@ if (autoplay && DIFFICULTY[autoplay]) {
   begin(autoplay);
 }
 requestAnimationFrame(frame);
+function drawRobot(s: RobotState, m: RobotModel, dt: number) {
+  const top = s.data.arena.top;
+  m.root.position.set(s.x, top, s.z);
+  m.root.rotation.y = Math.atan2(s.dirX, s.dirZ);
+  const ph = s.phase;
+  // walking: legs step; wind-up: one foot lifts high; stomp: slam down; stuck: shaking with steam
+  const walkK = ph === 'walk' ? Math.sin(time * 5) : 0;
+  const lift = ph === 'windup' ? Math.min(1, 1 - s.timer / ROBOT.windupTime + 0.4) : 0;
+  m.legs[0].position.y = 1.25 + Math.max(0, walkK) * 0.25 + lift * 0.9;
+  m.legs[1].position.y = 1.25 + Math.max(0, -walkK) * 0.25;
+  m.body.position.y = ph === 'defeated' ? -0.9 : ph === 'stomp' ? -0.08 : Math.abs(walkK) * 0.06;
+  m.body.rotation.z = ph === 'wobble' ? Math.sin(time * 25) * 0.15 : ph === 'stuck' ? Math.sin(time * 40) * 0.025 : ph === 'defeated' ? 0.12 : lift * -0.08;
+  m.body.rotation.x = ph === 'defeated' ? 0.2 : 0;
+  m.arms.forEach((arm, k) => (arm.rotation.x = ph === 'walk' ? (k ? -walkK : walkK) * 0.4 : ph === 'windup' ? -0.9 : ph === 'defeated' ? 0.3 : 0));
+  m.eyes.color.set(ph === 'windup' || ph === 'stomp' ? 0xff3344 : s.furious ? 0xff9a3c : ph === 'defeated' ? 0x3a3f57 : 0x39ff9c);
+  m.eyes.emissive.copy(m.eyes.color);
+  m.shell.emissiveIntensity = s.flash > 0 ? 0.6 : ph === 'stuck' ? 0.12 + Math.sin(time * 20) * 0.08 : 0;
+  // gears pop out of their sockets while it is stuck
+  m.sockets.forEach((sk, k) => {
+    const g = m.gears[k];
+    sk.position.y = ROBOT.gearHeight - (ph === 'defeated' ? 0.9 : 0);
+    if (!s.gears[k] || g.parent !== sk) return;
+    g.position.z = ph === 'stuck' ? 0.35 : 0;
+    g.getObjectByName('spin')!.rotation.z = time * (ph === 'stuck' ? 9 : 3);
+    const near = ph === 'stuck' && !body.onGround && gearInReach(s, body) === k;
+    g.scale.setScalar(ph === 'stuck' ? (near ? 1.35 + Math.sin(time * 16) * 0.08 : 1.1) : 0.75);
+  });
+  if (ph === 'stuck' && Math.random() < dt * 8) fx.puff(s.x + (Math.random() - 0.5) * 1.5, top + 3.2, s.z + (Math.random() - 0.5) * 1.5);
+  m.pilot.root.position.y = ph === 'defeated' ? 3.6 : 2.9;
+  m.pilot.root.rotation.y = ph === 'defeated' ? Math.sin(time * 1.5) * 0.4 : 0;
+  m.pilot.arms.forEach((arm, k) => arm.rotation.set(ph === 'defeated' ? (k ? -2.6 + Math.sin(time * 8) * 0.3 : -0.3) : ph === 'stuck' ? -2.4 : -0.6, 0, (k ? -1 : 1) * 0.3));
+  m.pilot.scared.forEach((e) => (e.visible = ph === 'stuck' || ph === 'wobble'));
+  m.pilot.sly.forEach((e) => (e.visible = !(ph === 'stuck' || ph === 'wobble')));
+  // shockwave rings
+  wavePool.forEach((w) => (w.visible = false));
+  s.waves.forEach((w, i) => {
+    const mesh = waveSlot(i);
+    mesh.visible = true;
+    mesh.position.set(w.x, top + ROBOT.waveHeight / 2, w.z);
+    mesh.scale.set(w.r, 1, w.r);
+    (mesh.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - w.r / ROBOT.waveMax) + 0.15;
+  });
+  for (let i = flyingGears.length - 1; i >= 0; i--) {
+    const f = flyingGears[i];
+    f.t += dt;
+    f.vy -= 18 * dt;
+    f.g.position.x += f.vx * dt;
+    f.g.position.y = Math.max(top + 0.45, f.g.position.y + f.vy * dt);
+    f.g.position.z += f.vz * dt;
+    f.g.rotation.x += dt * 8;
+    if (f.g.position.y <= top + 0.45) {
+      f.vx *= 0.9;
+      f.vz *= 0.9;
+      f.vy = 0;
+    }
+  }
+  $('boss-fill').style.width = `${(robotHp(s) / robotMaxHp(s)) * 100}%`;
+  $('boss-hp').textContent = `⚙ ${robotHp(s)} / ${robotMaxHp(s)}`;
+  const moods: Record<string, string> = {
+    walk: s.furious ? '😡 FURIOUS! Faster, and three stomps in a row!' : '🤖 Stomping after you. Watch its feet!',
+    windup: '🦶 Foot up! Get ready to JUMP the shockwave!',
+    stomp: '💥 STOMP! Jump the ring!',
+    stuck: '♨ OVERHEATED! Jump near it and press jump to yank a gear!',
+    wobble: '⚙ Wobble wobble...',
+    defeated: '',
+  };
+  $('boss-state').textContent = moods[ph];
+}
+
 (window as unknown as { __game: unknown }).__game = {
+  get robot() {
+    return rb;
+  },
+  /** Where the stolen scroll is lying, once a boss gives up. */
+  get scroll() {
+    return scroll.visible ? [scroll.position.x, scroll.position.z] : null;
+  },
   get state() {
     return state;
   },

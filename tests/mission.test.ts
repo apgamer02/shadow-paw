@@ -72,10 +72,11 @@ describe('every mission can be played', () => {
       };
       it('cannot be finished without beating the boss (if it has one)', () => {
         if (!m.boss) return;
-        // the first roof after the boss roof must be too high for a single jump
+        // the first roof after the boss roof that is not at the same height must be too high for a single jump
         const i = m.roofs.findIndex((r) => r.x === m.boss!.arena.x && r.z === m.boss!.arena.z);
         expect(i).toBeGreaterThanOrEqual(0);
-        expect(m.roofs[i + 1].top - m.roofs[i].top).toBeGreaterThan(maxJumpHeight());
+        const next = m.roofs.slice(i + 1).find((r) => Math.abs(r.top - m.roofs[i].top) > 0.01)!;
+        expect(next.top - m.roofs[i].top).toBeGreaterThan(maxJumpHeight());
       });
       it('starts, saves and ends on a roof', () => {
         expect(onRoof(m.start)).toBe(true);
@@ -91,6 +92,16 @@ describe('every mission can be played', () => {
           const wall = m.roofs.find((r) => r.kind === 'wall' && Math.abs(x - r.x) < r.w / 2 + 1 && Math.abs(z - r.z) <= r.d / 2);
           if (wall) {
             expect(y, `wall coin at ${x},${z}`).toBeLessThan(wall.top - 0.4);
+            continue;
+          }
+          // with the Glide Cape, coins float over gaps: in warm air, or along a glide
+          const updraft = (m.updrafts ?? []).find((u) => Math.hypot(x - u.x, z - u.z) < u.radius);
+          if (updraft) {
+            expect(y, `warm-air coin at ${x},${z}`).toBeLessThan(updraft.y + updraft.height + 0.5);
+            continue;
+          }
+          if (m.boss?.reward === 'glideCape' && !roofUnder(m.roofs, x, z) && !tile && !tower) {
+            expect(y, `glide coin at ${x},${z}`).toBeLessThan(Math.max(...m.roofs.map((r) => r.top)) + 4);
             continue;
           }
           const top = tile?.top ?? towerTop ?? roofUnder(m.roofs, x, z)?.top;

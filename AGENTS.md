@@ -28,6 +28,7 @@ npm run check     # typecheck + tests + build. Must pass before every pull reque
 | `src/game/difficulty.ts` | Easy, Medium, Hard numbers. |
 | `src/game/obstacles.ts` | Rules for moving platforms, bouncy awnings, crumbling tiles, fans, searchlights, steam vents, laser tripwires, swinging signs, neon tiles, conveyor belts, wind blowers, flower pots and rolling barrels. No graphics. |
 | `src/game/squeaks.ts`, `src/game/twins.ts` | Boss rules for Squeaks the Rat Scout and the Cheese Twins. No graphics. |
+| `src/game/robot.ts` | Big Cheese's robot boss rules (walk, stomp shockwaves, overheat, gears the yarn yanks out). No graphics. |
 | `src/game/boss.ts` | Boss rules (Brutus: walk, wind up, charge, crash and get dizzy, take hits) and powers. No graphics. |
 | `preview.html`, `src/preview.ts` | Close-up character preview for `npm run dev`. |
 | `src/game/obstacle-view.ts`, `src/game/fx.ts` | Obstacle models and particle effects. |

@@ -48,6 +48,8 @@ export interface Body {
   grapple: Vec3 | null;
   /** The hook Miko last swung from, so she does not grab it again right away. */
   lastHook: Vec3 | null;
+  /** True while the Glide Cape is open: Miko floats down slowly and flies farther. */
+  gliding: boolean;
 }
 
 export interface MoveInput {
@@ -63,6 +65,8 @@ export interface MoveInput {
   boost?: number;
   /** A wind gust blowing Miko along (x, z), in the air and on the ground. */
   wind?: [number, number];
+  /** Warm air rising from a food stall: lifts Miko up at this speed while her Glide Cape is open. */
+  lift?: number;
 }
 
 export const PHYS = {
@@ -93,12 +97,15 @@ export const PHYS = {
   yarnSpeed: 13,
   /** When Miko lets go of a hook she flies on with this upward speed. */
   yarnFling: 8,
+  /** Glide Cape: the fastest Miko falls with the cape open, and how much faster she flies forward. */
+  glideFall: 2.0,
+  glideBoost: 1.2,
   /** How quickly Miko gets a grip on a slippery roof (higher = less slide). */
   slipGrip: 2.6,
 };
 
 export function makeBody(at: Vec3): Body {
-  return { x: at[0], y: at[1], z: at[2], vx: 0, vy: 0, vz: 0, onGround: false, jumpsUsed: 0, coyote: 0, jumpBuffer: 0, ground: null, bounced: false, landedSpeed: 0, onWall: false, wallTime: 0, lastWall: null, grapple: null, lastHook: null };
+  return { x: at[0], y: at[1], z: at[2], vx: 0, vy: 0, vz: 0, onGround: false, jumpsUsed: 0, coyote: 0, jumpBuffer: 0, ground: null, bounced: false, landedSpeed: 0, onWall: false, wallTime: 0, lastWall: null, grapple: null, lastHook: null, gliding: false };
 }
 
 /** Is Miko right next to the side of a run-wall, at a height where she can run on it? */
@@ -149,12 +156,16 @@ function blocked(x: number, z: number, y: number, boxes: Box[]): boolean {
  * @param maxJumps 1 = normal jump. 2 = double jump (the power Miko wins from Brutus).
  * @param wallRun the Wall Run power (from Squeaks)
  * @param hooks yarn hooks Miko can swing to (pass them only when Miko has the Grappling Yarn power)
+ * @param glide the Glide Cape power (from Big Cheese): press jump in the air when no jumps are left to open the cape
  */
-export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], maxJumps = 1, wallRun = false, hooks: Vec3[] = []): void {
+export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], maxJumps = 1, wallRun = false, hooks: Vec3[] = [], glide = false): void {
   // GRAPPLING YARN: jump in the air near a glowing hook, and the yarn pulls Miko to it
   if (!body.grapple && input.jump && !body.onGround && body.coyote <= 0 && hooks.length) {
     const h = hookInReach(body, hooks);
-    if (h) body.grapple = h;
+    if (h) {
+      body.grapple = h;
+      body.gliding = false;
+    }
   }
   if (body.grapple) {
     const h = body.grapple;
@@ -191,7 +202,7 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
   const len = Math.hypot(input.x, input.z);
   const ix = len > 1 ? input.x / len : input.x;
   const iz = len > 1 ? input.z / len : input.z;
-  const speed = PHYS.speed * (input.sprint ? PHYS.sprintBoost : 1) * (input.boost ?? 1);
+  const speed = body.gliding ? PHYS.speed * PHYS.glideBoost : PHYS.speed * (input.sprint ? PHYS.sprintBoost : 1) * (input.boost ?? 1);
   let tvx = ix * speed;
   let tvz = iz * speed;
   const floor = body.onGround ? body.ground : null;
@@ -214,8 +225,8 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
   }
 
   if (input.jump) body.jumpBuffer = PHYS.bufferTime;
+  let jumped = false;
   if (body.jumpBuffer > 0) {
-    let jumped = false;
     if ((body.onGround || body.coyote > 0) && body.jumpsUsed === 0) {
       body.jumpsUsed = 1;
       jumped = true;
@@ -229,7 +240,13 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
       body.onGround = false;
       body.coyote = 0;
       body.jumpBuffer = 0;
+      body.gliding = false;
     }
+  }
+  // GLIDE CAPE: no jumps left in the air? A jump press opens the cape instead
+  if (glide && input.jump && !jumped && !body.onGround && !body.onWall && body.coyote <= 0 && !body.gliding) {
+    body.gliding = true;
+    body.jumpBuffer = 0;
   }
   body.jumpBuffer = Math.max(0, body.jumpBuffer - dt);
 
@@ -248,6 +265,7 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
   }
   body.onWall = wall !== null && body.wallTime < PHYS.wallRunTime;
   if (body.onWall) {
+    body.gliding = false;
     body.wallTime += dt;
     // rising slows down, then she holds her height
     body.vy = body.vy > 0 ? body.vy + PHYS.gravity * 0.5 * dt : 0;
@@ -256,7 +274,12 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
     body.coyote = PHYS.coyoteTime;
   } else {
     if (wasOnWall) body.coyote = PHYS.coyoteTime;
-    body.vy += PHYS.gravity * dt;
+    // the cape catches the air: warm air from a stall lifts Miko up, otherwise she falls slowly
+    if (body.gliding && input.lift) body.vy += (input.lift - body.vy) * Math.min(1, 4 * dt);
+    else {
+      body.vy += PHYS.gravity * dt;
+      if (body.gliding) body.vy = Math.max(body.vy, -PHYS.glideFall);
+    }
   }
   let ny = body.y + body.vy * dt;
   let landed = false;
@@ -301,6 +324,7 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
     body.onWall = false;
     body.lastWall = null;
     body.lastHook = null;
+    body.gliding = false;
     body.coyote = PHYS.coyoteTime;
   } else {
     body.coyote = Math.max(0, body.coyote - dt);

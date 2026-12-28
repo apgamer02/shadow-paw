@@ -1,6 +1,6 @@
 // 3D models for the rooftop obstacles. The rules live in obstacles.ts; this file only draws them.
 import * as THREE from 'three';
-import { BARREL_RADIUS, BLADE_HEIGHT, CRUMBLE_SHAKE, SIGN_SIZE, type Obstacles } from './obstacles';
+import { BARREL_RADIUS, BLADE_HEIGHT, CRUMBLE_SHAKE, PRESS_UP, SIGN_SIZE, type Obstacles } from './obstacles';
 import { PALETTE, block, mat } from './style';
 
 interface Views {
@@ -18,6 +18,8 @@ interface Views {
   pots: { pot: THREE.Group; shadow: THREE.Mesh; ring: THREE.Mesh; pigeon: THREE.Group; shelfY: number; was: number }[];
   barrels: THREE.Group[][];
   turntables: THREE.Group[];
+  presses: { head: THREE.Group; rod: THREE.Mesh; warn: THREE.MeshBasicMaterial }[];
+  updrafts: { column: THREE.Mesh; wisps: THREE.Mesh[] }[];
 }
 
 const NEON = [0x22e6ff, 0xff2e88, 0xb07cff, 0x39ff9c];
@@ -379,7 +381,62 @@ export class ObstacleView {
       scene.add(g);
       return g;
     });
-    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings, blinks, belts, gusts, pots, barrels, turntables };
+    // cheese presses: a heavy steel block on a piston, with a cheese-yellow stamp, in a tall frame
+    const presses = (d.presses ?? []).map((p) => {
+      const frame = new THREE.Group();
+      frame.position.set(p.x, p.y, p.z);
+      const top = PRESS_UP + 2.6;
+      for (const sx of [-1, 1]) block(frame, [0.25, top, 0.25], mat(0x6f7896), [sx * (p.size / 2 + 0.2), top / 2, 0]);
+      block(frame, [p.size + 0.7, 0.35, 0.5], mat(0x6f7896), [0, top, 0]);
+      block(frame, [p.size + 0.5, 0.1, 0.12], mat(0xffd23f, 0.8), [0, top - 0.25, 0.26]);
+      const head = new THREE.Group();
+      block(head, [p.size - 0.1, 1.3, p.size - 0.1], mat(0x4a5068), [0, 0.65, 0]);
+      block(head, [p.size - 0.05, 0.16, p.size - 0.05], mat(0xffc23a, 0.35), [0, 0.08, 0]);
+      for (const sx of [-1, 1]) block(head, [0.12, 0.9, p.size - 0.08], mat(0xffd23f, 0.6), [sx * (p.size / 2 - 0.02), 0.75, 0]);
+      frame.add(head);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1, 10), mat(0xb8c0d8));
+      frame.add(rod);
+      // a glowing square on the roof that flashes while the press shakes
+      const warnMat = new THREE.MeshBasicMaterial({ color: 0xffb020, transparent: true, opacity: 0.15, depthWrite: false });
+      const pad = new THREE.Mesh(new THREE.PlaneGeometry(p.size, p.size), warnMat);
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.y = 0.03;
+      frame.add(pad);
+      scene.add(frame);
+      return { head, rod, warn: warnMat };
+    });
+    // warm air rising from food stalls: a soft orange glow column with wisps floating up
+    const updrafts = (d.updrafts ?? []).map((u) => {
+      const g = new THREE.Group();
+      g.position.set(u.x, u.y, u.z);
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(u.radius * 0.6, u.radius * 0.5, 0.6, 20), mat(0x8a4a2a));
+      pot.position.y = 0.3;
+      g.add(pot);
+      const soup = new THREE.Mesh(new THREE.CircleGeometry(u.radius * 0.55, 20), mat(0xff9a3c, 1.4));
+      soup.rotation.x = -Math.PI / 2;
+      soup.position.y = 0.61;
+      g.add(soup);
+      const column = new THREE.Mesh(
+        new THREE.CylinderGeometry(u.radius, u.radius * 0.7, u.height, 20, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
+      );
+      column.position.y = u.height / 2;
+      g.add(column);
+      const wisps: THREE.Mesh[] = [];
+      for (let k = 0; k < 14; k++) {
+        const w = new THREE.Mesh(
+          new THREE.TorusGeometry(0.22 + (k % 3) * 0.08, 0.03, 6, 16),
+          new THREE.MeshBasicMaterial({ color: 0xffd0a0, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }),
+        );
+        w.rotation.x = Math.PI / 2;
+        w.userData = { seed: k / 14, a: k * 2.4, r: (k % 4) * 0.25 * u.radius, h: u.height };
+        g.add(w);
+        wisps.push(w);
+      }
+      scene.add(g);
+      return { column, wisps };
+    });
+    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings, blinks, belts, gusts, pots, barrels, turntables, presses, updrafts };
   }
 
   /** Draw everything for this moment. Returns where flower pots just landed (for a puff of dust). */
@@ -509,6 +566,25 @@ export class ObstacleView {
       });
     });
     this.v.turntables.forEach((g, i) => (g.rotation.y = -o.turntableAngle(i)));
+    this.v.presses.forEach((p, i) => {
+      const h = o.pressHeight(i);
+      const warn = o.pressWarning(i);
+      p.head.position.set(warn ? Math.sin(time * 70) * 0.05 : 0, h, 0);
+      const top = PRESS_UP + 2.6;
+      p.rod.scale.y = Math.max(0.01, top - h - 1.3);
+      p.rod.position.y = h + 1.3 + (top - h - 1.3) / 2;
+      p.warn.opacity = warn ? 0.35 + Math.sin(time * 30) * 0.25 : h < PRESS_UP ? 0.5 : 0.12;
+    });
+    this.v.updrafts.forEach((u) => {
+      (u.column.material as THREE.MeshBasicMaterial).opacity = 0.09 + Math.sin(time * 3) * 0.03;
+      u.wisps.forEach((w) => {
+        const d = w.userData as { seed: number; a: number; r: number; h: number };
+        const t = (d.seed + time * 0.35) % 1;
+        w.position.set(Math.cos(d.a + time) * d.r, t * d.h, Math.sin(d.a + time) * d.r);
+        (w.material as THREE.MeshBasicMaterial).opacity = 0.55 * Math.sin(Math.PI * t);
+        w.scale.setScalar(0.7 + t * 0.8);
+      });
+    });
     return landed;
   }
 }
