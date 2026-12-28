@@ -25,6 +25,10 @@ Chosen by the owner on 2026-12-27 ("Blocky + night glow"), upgraded the same day
   with a gold badge. Swirly eyes when dizzy.
 - **The Harbour:** dark blue water with soft moving ripples and moonlight, wooden piers on dark posts, red-and-white
   buoys with a blinking green light, orange harbour cranes, and moored boats with warm cabin lights far from the path.
+- **The Rat Ship:** a chunky brown wooden hull with a gold trim line and warm portholes, a cream sail, a black flag with
+  a cheese wedge (white once they give up), dark cannons that get a yellow cork, and the Rat Captain in a pirate hat.
+- **Waves** are blue walls of water with a pale foam top. **Whirlpools** are a turning white swirl with a dark middle.
+- **Hidden stones** are almost invisible. With Cat-Sense they glow purple with a paw rune, and a purple glow rims the screen.
 - **Glide Cape:** Miko's red cape with a silver paw, folded on her back, spread wide while gliding.
 - **Cheese presses** are grey steel blocks with yellow edges in a tall frame; the square under them glows when they shake.
   **Warm air** is a soft orange glow column with rings floating up from a soup pot.

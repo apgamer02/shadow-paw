@@ -1,6 +1,6 @@
 // 3D models for the rooftop obstacles. The rules live in obstacles.ts; this file only draws them.
 import * as THREE from 'three';
-import { BARREL_RADIUS, BLADE_HEIGHT, CRUMBLE_SHAKE, FIREWORK_BURST, PRESS_UP, SIGN_SIZE, cyclePhase, type Obstacles } from './obstacles';
+import { WAVE_HEIGHT, WHIRL_EYE, BARREL_RADIUS, BLADE_HEIGHT, CRUMBLE_SHAKE, FIREWORK_BURST, PRESS_UP, SIGN_SIZE, cyclePhase, type Obstacles } from './obstacles';
 import { PALETTE, block, mat } from './style';
 
 interface Views {
@@ -22,6 +22,9 @@ interface Views {
   updrafts: { column: THREE.Mesh; wisps: THREE.Mesh[] }[];
   lanterns: THREE.Group[][];
   buoys: THREE.Group[];
+  waves: THREE.Group[][];
+  whirlpools: { disc: THREE.Mesh; rings: THREE.Mesh[] }[];
+  hidden: { g: THREE.Group; mats: THREE.MeshStandardMaterial[] }[];
   cranes: { arm: THREE.Group; cable: THREE.Mesh; platform: THREE.Group }[];
   fireworks: { rocket: THREE.Mesh; trail: THREE.Mesh; sparks: THREE.Mesh[]; flash: THREE.Mesh; baseY: number }[];
 }
@@ -50,8 +53,33 @@ function stripes(parent: THREE.Object3D, w: number, d: number, y: number, a: num
   for (let i = 0; i < n; i++) block(parent, [w / n, 0.12, d], mat(i % 2 ? a : b, i % 2 ? 0 : 0.25), [-w / 2 + (i + 0.5) * (w / n), y, 0]);
 }
 
+/** A swirl drawn on a canvas, for whirlpools. */
+function swirlTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  g.translate(128, 128);
+  for (let arm = 0; arm < 4; arm++) {
+    g.rotate(Math.PI / 2);
+    g.beginPath();
+    for (let t = 0; t < 1; t += 0.01) {
+      const r = 8 + t * 118;
+      const a = t * 5;
+      g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    g.strokeStyle = 'rgba(190,230,255,0.8)';
+    g.lineWidth = 7;
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export class ObstacleView {
   private v: Views;
+  /** How strongly Cat-Sense shows hidden things right now (0..1). Set by the game. */
+  sense = 0;
   private up = new THREE.Vector3(0, 1, 0);
 
   constructor(scene: THREE.Scene, private obs: Obstacles) {
@@ -541,7 +569,48 @@ export class ObstacleView {
       scene.add(platform);
       return { arm, cable, platform };
     });
-    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings, blinks, belts, gusts, pots, barrels, turntables, presses, updrafts, lanterns, fireworks, buoys, cranes };
+    // rolling waves: a curling wall of water with white foam on top
+    const waves = (d.waves ?? []).map((w) =>
+      Array.from({ length: w.count }, () => {
+        const g = new THREE.Group();
+        block(g, [w.width, WAVE_HEIGHT, 0.7], new THREE.MeshStandardMaterial({ color: 0x2a6aa8, roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.85 }), [0, WAVE_HEIGHT / 2, 0]);
+        block(g, [w.width, 0.16, 0.5], mat(0xc8dcf0, 0.12), [0, WAVE_HEIGHT, 0.12]);
+        g.rotation.y = Math.atan2(w.to[0] - w.from[0], w.to[1] - w.from[1]);
+        scene.add(g);
+        return g;
+      }),
+    );
+    const swirl = swirlTexture();
+    const whirlpools = (d.whirlpools ?? []).map((wp) => {
+      const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(wp.radius, 40),
+        new THREE.MeshBasicMaterial({ map: swirl, transparent: true, opacity: 0.7, depthWrite: false }),
+      );
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.set(wp.x, wp.y + 0.03, wp.z);
+      const eye = new THREE.Mesh(new THREE.CircleGeometry(WHIRL_EYE, 20), new THREE.MeshBasicMaterial({ color: 0x02040e }));
+      eye.rotation.x = -Math.PI / 2;
+      eye.position.set(wp.x, wp.y + 0.04, wp.z);
+      scene.add(disc, eye);
+      return { disc, rings: [] };
+    });
+    // hidden stones: almost invisible; Cat-Sense makes them glow purple with paw runes
+    const hidden = (d.hidden ?? []).map((h) => {
+      const g = new THREE.Group();
+      g.position.set(h.x, h.top, h.z);
+      const stone = new THREE.MeshStandardMaterial({ color: 0x8a7ab8, emissive: 0xb07cff, emissiveIntensity: 0, transparent: true, opacity: 0.04, depthWrite: false });
+      const rune = new THREE.MeshStandardMaterial({ color: 0xb07cff, emissive: 0xb07cff, emissiveIntensity: 0, transparent: true, opacity: 0 });
+      const s = new THREE.Mesh(new THREE.BoxGeometry(h.size, 0.5, h.size), stone);
+      s.position.y = -0.25;
+      g.add(s);
+      const paw = new THREE.Mesh(new THREE.CircleGeometry(0.3, 16), rune);
+      paw.rotation.x = -Math.PI / 2;
+      paw.position.y = 0.02;
+      g.add(paw);
+      scene.add(g);
+      return { g, mats: [stone, rune] };
+    });
+    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings, blinks, belts, gusts, pots, barrels, turntables, presses, updrafts, lanterns, fireworks, buoys, cranes, waves, whirlpools, hidden };
   }
 
   /** Draw everything for this moment. Returns where flower pots just landed (for a puff of dust). */
@@ -679,6 +748,25 @@ export class ObstacleView {
       p.rod.scale.y = Math.max(0.01, top - h - 1.3);
       p.rod.position.y = h + 1.3 + (top - h - 1.3) / 2;
       p.warn.opacity = warn ? 0.35 + Math.sin(time * 30) * 0.25 : h < PRESS_UP ? 0.5 : 0.12;
+    });
+    this.v.waves.forEach((lane, i) => {
+      const w = o.data.waves![i];
+      o.wavePoints(i).forEach(([x, z, t], k) => {
+        const g = lane[k];
+        g.position.set(x, w.y, z);
+        // waves rise up as they start and sink as they finish
+        g.scale.y = Math.max(0.01, Math.min(1, t * 12, (1 - t) * 12));
+      });
+    });
+    this.v.whirlpools.forEach((wp) => (wp.disc.rotation.z = time * 2.2));
+    this.v.hidden.forEach((h, i) => {
+      const s = this.sense;
+      const [stone, rune] = h.mats;
+      stone.opacity = 0.04 + s * 0.75;
+      stone.emissiveIntensity = s * 0.6;
+      rune.opacity = s;
+      rune.emissiveIntensity = s * 2.2;
+      h.g.position.y = o.data.hidden![i].top + Math.sin(time * 2 + i) * 0.01;
     });
     this.v.buoys.forEach((g, i) => {
       const b = o.data.buoys![i];

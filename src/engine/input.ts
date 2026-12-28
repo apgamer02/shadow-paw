@@ -11,6 +11,8 @@ export interface PlayerInput extends MoveInput {
   /** -1, 0 or 1 while Q or E is held, to turn the camera. */
   turn: number;
   sprint: boolean;
+  /** True only on the frame Cat-Sense was pressed (C, or the SENSE button). */
+  sense: boolean;
 }
 
 export class Input {
@@ -18,6 +20,7 @@ export class Input {
   private jumpQueued = false;
   private attackQueued = false;
   private pounceQueued = false;
+  private senseQueued = false;
   private sprintTouch = false;
   private lookAcc = 0;
   private drag = { id: -1 as number | 'mouse', x: 0 };
@@ -34,8 +37,16 @@ export class Input {
         this.attackQueued = true;
         this.pounceQueued = e.shiftKey || this.sprintTouch;
       }
+      if (e.code === 'KeyC' && !e.repeat) this.senseQueued = true;
       this.keys.add(e.code);
     });
+    const senseBtn = document.getElementById('btn-sense');
+    const sense = (e: Event) => {
+      e.preventDefault();
+      this.senseQueued = true;
+    };
+    senseBtn?.addEventListener('touchstart', sense, { passive: false });
+    senseBtn?.addEventListener('mousedown', sense);
     addEventListener('keyup', (e) => this.keys.delete(e.code));
 
     // look around: drag with the mouse anywhere on the game, or drag with the right thumb
@@ -139,6 +150,8 @@ export class Input {
     const jump = this.jumpQueued;
     const attack = this.attackQueued;
     const pounce = this.pounceQueued;
+    const sense = this.senseQueued;
+    this.senseQueued = false;
     const look = this.lookAcc;
     this.jumpQueued = false;
     this.attackQueued = false;
@@ -146,6 +159,6 @@ export class Input {
     this.lookAcc = 0;
     const turn = (k('KeyE') ? 1 : 0) - (k('KeyQ') ? 1 : 0);
     const sprint = k('ShiftLeft', 'ShiftRight') || this.sprintTouch;
-    return { x, z, jump, attack, pounce, look, turn, sprint };
+    return { x, z, jump, attack, pounce, look, turn, sprint, sense };
   }
 }

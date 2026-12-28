@@ -21,6 +21,9 @@
 //  - Zip lines: festival wires from a high roof down to a low one. Jump up to grab one and slide down.
 //  - Buoys: round floats in the harbour that bob up and down on the waves. Hop from one to the next.
 //  - Harbour cranes: a crane arm swings a hanging platform around in a big circle. Ride it across.
+//  - Waves: walls of water rolling across the harbour. Jump over them while you run on the water.
+//  - Whirlpools: swirling water that pulls Miko toward the middle. Don't get pulled in!
+//  - Hidden stones: secret stepping stones nobody can see... except with Cat-Sense.
 import type { Body, Box, Vec3, ZipLine } from './physics';
 import { PHYS } from './physics';
 
@@ -253,7 +256,40 @@ export interface Crane {
   start: number;
 }
 
+export interface Wave {
+  /** A wave is a straight wall of water that rolls from "from" to "to" (x, z), again and again. */
+  from: [number, number];
+  to: [number, number];
+  /** How long the wall is (side to side). */
+  width: number;
+  /** The water height. */
+  y: number;
+  period: number;
+  /** How many waves roll at once, evenly spaced. */
+  count: number;
+}
+
+export interface Whirlpool {
+  x: number;
+  z: number;
+  radius: number;
+  /** The water height. */
+  y: number;
+  /** How hard it pulls toward the middle. */
+  pull: number;
+}
+
+export interface HiddenStone {
+  x: number;
+  z: number;
+  size: number;
+  top: number;
+}
+
 export interface ObstacleData {
+  waves?: Wave[];
+  whirlpools?: Whirlpool[];
+  hidden?: HiddenStone[];
   buoys?: Buoy[];
   cranes?: Crane[];
   lanterns?: LanternColumn[];
@@ -278,7 +314,12 @@ export interface ObstacleData {
   searchlights?: Searchlight[];
 }
 
-export type ObstacleEvent = 'fan' | 'spotted' | 'steam' | 'laser' | 'swing' | 'pot' | 'barrel' | 'press' | 'firework';
+export type ObstacleEvent = 'fan' | 'spotted' | 'steam' | 'laser' | 'swing' | 'pot' | 'barrel' | 'press' | 'firework' | 'wave' | 'whirlpool';
+
+/** A rolling wave is this tall above the water. Jump higher than this. */
+export const WAVE_HEIGHT = 0.8;
+/** The middle of a whirlpool: get this close and Miko is pulled under. */
+export const WHIRL_EYE = 0.7;
 
 /** A rocket flies up for this long (its sparkly trail is the warning), then the burst lasts FIREWORK_BURST. */
 export const FIREWORK_RISE = 0.9;
@@ -363,6 +404,7 @@ export class Obstacles {
   readonly beltBoxes: Box[];
   readonly turntableBoxes: Box[];
   readonly buoyBoxes: Box[];
+  readonly hiddenBoxes: Box[];
   readonly craneBoxes: Box[];
   /** One box per floating lantern (column by column). */
   readonly lanternBoxes: Box[][];
@@ -379,6 +421,7 @@ export class Obstacles {
     this.beltBoxes = (data.belts ?? []).map((b) => ({ min: [b.x - b.w / 2, b.top - 0.3, b.z - b.d / 2], max: [b.x + b.w / 2, b.top, b.z + b.d / 2], push: b.push }));
     this.potPhase = (data.pots ?? []).map(() => 0);
     this.hookPoints = (data.slideHooks ?? []).map((h) => [...h.from] as Vec3);
+    this.hiddenBoxes = (data.hidden ?? []).map((h) => ({ min: [h.x - h.size / 2, h.top - 0.5, h.z - h.size / 2], max: [h.x + h.size / 2, h.top, h.z + h.size / 2] }) as Box);
     this.buoyBoxes = (data.buoys ?? []).map((b) => ({ min: [0, 0, 0], max: [0, 0, 0], round: { cx: b.x, cz: b.z, r: b.size / 2 } }) as Box);
     this.craneBoxes = (data.cranes ?? []).map(() => ({ min: [0, 0, 0], max: [0, 0, 0] }) as Box);
     this.lanternBoxes = (data.lanterns ?? []).map((c) => Array.from({ length: c.count }, () => ({ min: [0, 0, 0], max: [0, 0, 0] }) as Box));
@@ -410,6 +453,15 @@ export class Obstacles {
   moverCenter(i: number): Vec3 {
     const m = this.data.movers![i];
     return lerp3(m.from, m.to, moverPhase(this.time, m.period));
+  }
+
+  /** Where each wave of lane i is: the middle of its wall (x, z), and how far along it is (0..1). */
+  wavePoints(i: number): [number, number, number][] {
+    const w = this.data.waves![i];
+    return Array.from({ length: w.count }, (_, k) => {
+      const t = cyclePhase(this.time, w.period, (k * w.period) / w.count);
+      return [w.from[0] + (w.to[0] - w.from[0]) * t, w.from[1] + (w.to[1] - w.from[1]) * t, t] as [number, number, number];
+    });
   }
 
   /** Height of buoy i's top right now. */
@@ -569,7 +621,7 @@ export class Obstacles {
 
   /** Every solid box that moves or changes. Add these to the buildings when moving Miko. */
   boxes(): Box[] {
-    return [...this.moverBoxes, ...this.bouncerBoxes, ...this.crumbles.map((c) => c.box), ...this.blinkBoxes, ...this.beltBoxes, ...this.turntableBoxes, ...this.lanternBoxes.flat(), ...this.buoyBoxes, ...this.craneBoxes];
+    return [...this.moverBoxes, ...this.bouncerBoxes, ...this.crumbles.map((c) => c.box), ...this.blinkBoxes, ...this.beltBoxes, ...this.turntableBoxes, ...this.lanternBoxes.flat(), ...this.buoyBoxes, ...this.craneBoxes, ...this.hiddenBoxes];
   }
 
   /**
@@ -608,6 +660,35 @@ export class Obstacles {
         body.y += b.max[1] - before[i][1];
         body.z += b.max[2] - before[i][2];
       }
+    });
+
+    // rolling waves knock Miko over if she does not jump them
+    (this.data.waves ?? []).forEach((w, i) => {
+      const dx = w.to[0] - w.from[0];
+      const dz = w.to[1] - w.from[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const ux = dx / len;
+      const uz = dz / len;
+      for (const [x, z, t] of this.wavePoints(i)) {
+        if (t < 0.04 || t > 0.96) continue;
+        const along = (body.x - x) * ux + (body.z - z) * uz;
+        const side = (body.x - x) * -uz + (body.z - z) * ux;
+        if (Math.abs(along) < 0.45 && Math.abs(side) < w.width / 2 && body.y < w.y + WAVE_HEIGHT && body.y > w.y - 0.5) events.push('wave');
+      }
+    });
+
+    // whirlpools pull Miko in while she runs on the water
+    let pullX = 0;
+    let pullZ = 0;
+    (this.data.whirlpools ?? []).forEach((wp) => {
+      const dx = wp.x - body.x;
+      const dz = wp.z - body.z;
+      const d = Math.hypot(dx, dz);
+      if (d > wp.radius || Math.abs(body.y - wp.y) > 0.3) return;
+      if (d < WHIRL_EYE) events.push('whirlpool');
+      const k = wp.pull * (1 - d / wp.radius) + wp.pull * 0.3;
+      pullX += (dx / (d || 1)) * k - (dz / (d || 1)) * k * 0.6;
+      pullZ += (dz / (d || 1)) * k + (dx / (d || 1)) * k * 0.6;
     });
 
     // buoys bob Miko up and down; crane platforms carry her around
@@ -700,6 +781,8 @@ export class Obstacles {
       const inside = Math.abs(body.x - p.x) < p.size / 2 - 0.05 && Math.abs(body.z - p.z) < p.size / 2 - 0.05;
       if (inside && h < PHYS.height - 0.3 && body.y > p.y - 0.3 && body.y < p.y + h + 0.5) events.push('press');
     });
+
+    if (pullX || pullZ) this.wind = [(this.wind?.[0] ?? 0) + pullX, (this.wind?.[1] ?? 0) + pullZ];
 
     // warm air from food stalls
     this.lift = undefined;

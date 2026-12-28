@@ -993,3 +993,78 @@ export function makeFish(): THREE.Group {
   g.scale.setScalar(1.4);
   return g;
 }
+
+export interface ShipModel {
+  root: THREE.Group;
+  /** Rocks side to side. */
+  hull: THREE.Group;
+  cannons: THREE.Group[];
+  /** A yellow cork shown in each cannon once it is corked. */
+  corks: THREE.Object3D[];
+  captain: THREE.Group;
+  flag: THREE.Mesh;
+}
+
+/** The Rat Gang's ship: a chunky wooden hull, a deck with cheese cannons, a mast with a patched sail and a cheese flag,
+ *  and the Rat Captain in a pirate hat at the back. Long side along x, deck on top at y = deckHeight. */
+export function makeRatShip(length: number, width: number, deckHeight: number, cannonsAt: number[]): ShipModel {
+  const root = new THREE.Group();
+  const hull = new THREE.Group();
+  root.add(hull);
+  const wood = plain(0x6a3e22, 0, 0.8);
+  const dark = plain(0x3a2414, 0, 0.8);
+  const trim = plain(0xffd23a, 0.5, 0.4, 0.5);
+  rblock(hull, [length, deckHeight + 1.2, width], wood, [0, (deckHeight - 1.2) / 2, 0], [0, 0, 0], 0.12);
+  rblock(hull, [1.6, deckHeight + 0.6, width * 0.8], wood, [length / 2 + 0.6, deckHeight / 2 - 0.2, 0], [0, 0, 0], 0.2);
+  rblock(hull, [length + 0.1, 0.18, width + 0.1], trim, [0, deckHeight - 0.2, 0]);
+  for (const side of [-1, 1]) rblock(hull, [length, 0.35, 0.18], dark, [0, deckHeight + 0.17, side * (width / 2 - 0.05)]);
+  // portholes with warm light
+  for (let k = -2; k <= 2; k++) for (const side of [-1, 1]) ball(hull, plain(0xffd27a, 1.6), [k * 1.6, deckHeight * 0.45, side * (width / 2 + 0.01)], [0.16, 0.16, 0.04], [0, 0, 0], true);
+  // cabin at the back
+  rblock(hull, [2, 1.3, width * 0.8], dark, [-length / 2 + 1.1, deckHeight + 0.65, 0]);
+  // mast, sail and a cheese flag
+  rblock(hull, [0.22, 6, 0.22], dark, [0.6, deckHeight + 3, 0]);
+  const sail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3, 3.2), plain(0xe8dcc0, 0, 0.9));
+  sail.position.set(0.75, deckHeight + 3.6, 0);
+  hull.add(sail);
+  ball(hull, plain(0xc8a878), [0.79, deckHeight + 3.2, 0.7], [0.02, 0.4, 0.5], [0, 0, 0], true);
+  const flag = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.6, 1), plain(0x15182a));
+  flag.position.set(0.6, deckHeight + 6.3, 0.5);
+  hull.add(flag);
+  const wedge = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 3), plain(0xffc23a, 0.6));
+  wedge.rotation.z = Math.PI / 2;
+  wedge.position.set(0.63, deckHeight + 6.3, 0.5);
+  hull.add(wedge);
+  // cheese cannons
+  const cannons: THREE.Group[] = [];
+  const corks: THREE.Object3D[] = [];
+  for (const at of cannonsAt) {
+    const c = new THREE.Group();
+    c.position.set(at, deckHeight, 0);
+    rblock(c, [0.7, 0.35, 0.7], dark, [0, 0.18, 0]);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 1.1, 14), plain(0x2a2f3e, 0, 0.35, 0.7));
+    barrel.rotation.x = Math.PI / 2 - 0.5;
+    barrel.position.set(0, 0.55, 0.15);
+    c.add(barrel);
+    const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.25, 12), plain(0xffc23a, 0.5));
+    cork.rotation.x = Math.PI / 2 - 0.5;
+    cork.position.set(0, 0.8, 0.62);
+    cork.visible = false;
+    c.add(cork);
+    corks.push(cork);
+    hull.add(c);
+    cannons.push(c);
+  }
+  // the Rat Captain with a pirate hat, at the back
+  const captain = new THREE.Group();
+  const rat = makeRat();
+  captain.add(rat);
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.3, 3), plain(0x15182a));
+  hat.position.set(0, 1.35, 0.05);
+  hat.rotation.y = Math.PI / 6;
+  captain.add(hat);
+  ball(captain, plain(0xffffff, 0.5), [0, 1.35, 0.25], [0.06, 0.06, 0.02], [0, 0, 0], true);
+  captain.position.set(-length / 2 + 1.1, deckHeight + 1.3, 0);
+  hull.add(captain);
+  return { root, hull, cannons, corks, captain, flag };
+}

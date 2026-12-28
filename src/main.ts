@@ -8,7 +8,9 @@ import { Audio } from './engine/audio';
 import { Effects } from './game/fx';
 import { CRUMBLE_SHAKE, Obstacles } from './game/obstacles';
 import { ObstacleView } from './game/obstacle-view';
-import { animateCat, makeAcorn, makeCape, makeCat, makeCheeseRobot, makeCheeseTwin, makeCheeseWheel, makeDog, makeFish, makeGull, makeScroll, makeSqueaks, makeStinkyCheese, makeYarnHook, type RobotModel } from './game/characters';
+import { animateCat, makeAcorn, makeCape, makeCat, makeCheeseRobot, makeCheeseTwin, makeCheeseWheel, makeDog, makeFish, makeGull, makeRatShip, makeScroll, makeSqueaks, makeStinkyCheese, makeYarnHook, type RobotModel, type ShipModel } from './game/characters';
+import { cannonInReach, corkCannon, createShip, deckY, onDeck, rockPush, SHIP, shipHp, updateShip, type ShipState } from './game/ship';
+import { makeSense, senseGlow, startSense, updateSense } from './game/sense';
 import { createGull, fishPoint, updateGull, type GullState } from './game/gull';
 import { createRobot, gearInReach, gearPoint, pushOut, ROBOT, robotHp, robotMaxHp, updateRobot, yankGear, type RobotState } from './game/robot';
 import { createTwins, hitTwin, lobPoint, towerTop, TWINS, twinsHp, twinsMaxHp, updateTwins, type TwinsState } from './game/twins';
@@ -56,7 +58,7 @@ const obs = new Obstacles(mission);
 const obsView = new ObstacleView(scene, obs);
 const fx = new Effects(scene);
 const audio = new Audio();
-const allBoxes = () => [...world.boxes, ...obs.boxes()];
+const allBoxes = () => [...world.boxes, ...obs.boxes(), ...(sh ? [sh.box] : [])];
 const powers = new Set<Power>();
 const maxJumps = () => (powers.has('doubleJump') ? 2 : 1);
 
@@ -209,6 +211,20 @@ function fishSlot(i: number) {
   return fishPool[i];
 }
 let spray = 0;
+
+// ---------- the Rat Ship (Chapter 3, Mission 2)
+const SHIP_LEN = SHIP.length;
+const SHIP_W = SHIP.width;
+const SHIP_DECK = SHIP.deck;
+let sh: ShipState | null = null;
+let shipModel: ShipModel | null = null;
+/** A push that lasts a moment (the ship rocking Miko overboard). */
+let knock: { x: number; z: number; until: number } | null = null;
+let rockAnim = 0;
+let scrollBaseY: number | null = null;
+// ---------- Cat-Sense
+const sense = makeSense();
+let sensedOnce = false;
 // Miko's Glide Cape
 const cape = makeCape();
 cape.position.set(0, 1.12, -0.2);
@@ -469,6 +485,12 @@ function begin(d: Difficulty) {
   tw = mission.boss?.kind === 'twins' ? createTwins(mission.boss, bossHp) : null;
   rb = mission.boss?.kind === 'robot' ? createRobot(mission.boss, bossHp) : null;
   gl = mission.boss?.kind === 'gull' ? createGull(mission.boss, bossHp) : null;
+  sh = mission.boss?.kind === 'ship' ? createShip(mission.boss, bossHp) : null;
+  if (shipModel) scene.remove(shipModel.root);
+  shipModel = sh ? makeRatShip(SHIP_LEN, SHIP_W, SHIP_DECK, sh.cannons.map((c) => c.at)) : null;
+  if (shipModel) scene.add(shipModel.root);
+  scrollBaseY = null;
+  knock = null;
   if (robotModel) scene.remove(robotModel.root);
   robotModel = rb ? makeCheeseRobot(rb.gears.length, ROBOT.gearOut, ROBOT.gearHeight) : null;
   if (robotModel) {
@@ -506,6 +528,8 @@ function respawn() {
   if (!state) return;
   if (boss && boss.phase !== 'defeated') Object.assign(boss, { x: boss.data.start[0], z: boss.data.start[1], phase: 'prowl', timer: 0, rage: 0, chain: 0 });
   if (gl) gl.fish.length = 0;
+  if (sh) sh.balls.length = 0;
+  knock = null;
   if (rb) {
     rb.waves.length = 0;
     if (!rb.defeated) Object.assign(rb, { x: rb.data.start[0], z: rb.data.start[1], phase: 'walk', timer: ROBOT.walkTime, stomps: 0 });
@@ -911,6 +935,95 @@ function simulateRobot(s: MissionState, dt: number): boolean {
   return false;
 }
 
+// ---------- the Rat Ship fight. Returns true if Miko got hurt (and was sent back).
+function cork(k: number) {
+  if (!sh || !shipModel) return;
+  const r = corkCannon(sh, k);
+  if (!r.ok) return;
+  const x = sh.x + sh.cannons[k].at;
+  const y = deckY(sh);
+  hitStop = 0.06;
+  shake = 0.3;
+  audio.play('bonk');
+  fx.sparkle(x, y + 0.8, sh.z, 0xffc23a);
+  pop('CORKED! 🧀', x, y + 1.8, sh.z, '#ffc23a', true);
+  if (r.furious) toast('😱 The crew panics! The ship sails faster and rocks more. Cork the last cannon!', 3.5);
+  else if (!r.defeated) toast('🧀 Corked! That cannon cannot fire any more.', 2.4);
+  if (r.defeated) {
+    shake = 0.6;
+    toast('🏆 Every cannon is corked! The Rat Captain waves a white flag and drops the stolen Shadow Paw scroll on the deck. Grab it!', 4.5);
+    scroll.position.set(sh.x + 1.5, y + 1.2, sh.z);
+    scrollBaseY = y + 1.2;
+    scroll.visible = scrollBeam.visible = true;
+    scrollBeam.position.set(sh.x + 1.5, y + 6, sh.z);
+    $('boss').hidden = true;
+  }
+}
+
+function simulateShip(s: MissionState, dt: number): boolean {
+  if (!sh) return false;
+  const a = sh.data.arena;
+  if (!bossSeen && !sh.defeated && Math.abs(body.x - a.x) < a.w / 2 && Math.abs(body.z - a.z) < a.d / 2) {
+    bossSeen = true;
+    $('boss').hidden = false;
+  }
+  bossHintCooldown = Math.max(0, bossHintCooldown - dt);
+  const ground = groundUnder(body.x, body.z, body.y + 0.05, allBoxes()) ?? body.y;
+  const aboard = onDeck(sh, body);
+  const r = updateShip(sh, dt, body, ground, DIFFICULTY[s.difficulty].guardSpeed);
+  if (aboard) {
+    body.x += r.dx;
+    body.z += r.dz;
+  }
+  // the pounce-dash corks a cannon too
+  if (time < dashUntil && !dashHit) {
+    const k = cannonInReach(sh, body);
+    if (k >= 0) {
+      dashHit = true;
+      dashUntil = time;
+      cork(k);
+    }
+  }
+  for (const e of r.events) {
+    if (e === 'fire') {
+      audio.play('land');
+      bossHint('💥 Cheese cannonball! Watch for the red ring and keep running.');
+    }
+    if (e === 'splat') audio.play('land');
+    if (e === 'creak') {
+      rockAnim = 0.01;
+      if (aboard) bossHint('🌊 The ship creaks... JUMP when it rocks!');
+    }
+    if (e === 'rock') {
+      rockAnim = 1;
+      shake = Math.max(shake, 0.3);
+      if (onDeck(sh, body) && body.onGround) {
+        const p = rockPush(sh, body);
+        body.vy = p.vy;
+        body.onGround = false;
+        body.ground = null;
+        body.jumpsUsed = 1;
+        knock = { x: p.vx, z: p.vz, until: time + 0.6 };
+        toast('🌊 Whoa! The ship rocked you overboard! Keep running on the water and climb back on.', 3);
+      }
+    }
+    if (e === 'hit-miko' && time > safeUntil) {
+      shake = 0.4;
+      fx.dust(body.x, body.y, body.z, 10);
+      hurt(s, '🧀 Bonk! A cheese cannonball. Keep moving and stay out of the red rings.');
+      return true;
+    }
+  }
+  if (scroll.visible && Math.hypot(body.x - scroll.position.x, body.z - scroll.position.z) < 1.2 && Math.abs(body.y + 0.8 - scroll.position.y) < 1.2) {
+    scroll.visible = scrollBeam.visible = false;
+    powers.add(sh.data.reward);
+    audio.play('win');
+    fx.sparkle(body.x, body.y + 1, body.z, 0xffe9a0);
+    toast(POWER_TEXT[sh.data.reward], 8);
+  }
+  return false;
+}
+
 // ---------- the Captain Gull chase. Returns true if Miko got hurt (and was sent back).
 function simulateGull(s: MissionState, dt: number): boolean {
   if (!gl) return false;
@@ -973,7 +1086,9 @@ function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; s
   const swingingBefore = body.grapple;
   const glidingBefore = body.gliding;
   const zipBefore = body.zip;
-  step(body, { ...inp, wind: obs.wind, lift: obs.lift }, dt, allBoxes(), maxJumps(), powers.has('wallRun'), yarnHooks(), powers.has('glideCape'), mission.ziplines ?? [], mission.water ? { y: mission.water.y, run: powers.has('splashDash') } : null);
+  const push = knock && time < knock.until ? knock : null;
+  const wind: [number, number] | undefined = push ? [(obs.wind?.[0] ?? 0) + push.x, (obs.wind?.[1] ?? 0) + push.z] : obs.wind;
+  step(body, { ...inp, wind, lift: obs.lift }, dt, allBoxes(), maxJumps(), powers.has('wallRun'), yarnHooks(), powers.has('glideCape'), mission.ziplines ?? [], mission.water ? { y: mission.water.y, run: powers.has('splashDash') } : null);
   // running on water throws up a little spray
   if (body.ground === WATER_GROUND && (spray -= dt) <= 0) {
     spray = 0.12;
@@ -1000,6 +1115,7 @@ function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; s
   if (tw && simulateTwins(s, dt)) return;
   if (rb && simulateRobot(s, dt)) return;
   if (gl && simulateGull(s, dt)) return;
+  if (sh && simulateShip(s, dt)) return;
   if (body.bounced) {
     audio.play('bounce');
     fx.dust(body.x, body.y, body.z, 10);
@@ -1129,7 +1245,17 @@ function frame(now: number) {
         tw.towers.forEach((p, i) => {
           if (tw!.twins[i].phase === 'cornered' && Math.hypot(p.x - body.x, p.z - body.z) < 2.6 && Math.abs(body.y - towerTop(tw!, p)) < 1.2) damageTwin(i, strong ? 2 : 1);
         });
+      if (sh && !sh.defeated) {
+        const k = cannonInReach(sh, body);
+        if (k >= 0) cork(k);
+      }
       if (sq && sq.phase === 'panic' && Math.hypot(sq.x - body.x, sq.z - body.z) < SQUEAKS.radius + 1.5 && Math.abs(body.y - sq.y) < 1.2) damageSqueaks(strong ? 2 : 1);
+    }
+    // CAT-SENSE: see hidden things for a few seconds
+    if (inp.sense && powers.has('catSense') && startSense(sense)) {
+      audio.play('checkpoint');
+      if (!sensedOnce) toast('👀 Cat-Sense! Hidden things glow for a few seconds.', 3);
+      sensedOnce = true;
     }
     // GRAPPLING YARN on the robot: in the air near an overheated robot, a jump press yanks a gear out
     if (rb && inp.jump && !body.onGround && powers.has('grapplingYarn') && !body.grapple) {
@@ -1394,7 +1520,7 @@ function frame(now: number) {
   }
   if (scroll.visible) {
     scroll.rotation.y = time * 2;
-    scroll.position.y = (mission.boss?.arena.top ?? 0) + 1.2 + Math.sin(time * 3) * 0.15;
+    scroll.position.y = (scrollBaseY ?? (mission.boss?.arena.top ?? 0) + 1.2) + Math.sin(time * 3) * 0.15;
   }
   if (tw) {
     tw.twins.forEach((t, i) => {
@@ -1453,6 +1579,45 @@ function frame(now: number) {
         : `🧀 ${roller.name} rolls cheese. Wall Run up a tower to corner a twin!`;
   }
   if (rb && robotModel) drawRobot(rb, robotModel, dt);
+  updateSense(sense, dt);
+  obsView.sense = senseGlow(sense);
+  $('sense-glow').style.opacity = String(senseGlow(sense));
+  $('btn-sense').hidden = !powers.has('catSense');
+  $('hint-sense').hidden = !powers.has('catSense');
+  if (sh && shipModel) {
+    const m = shipModel;
+    m.root.position.set(sh.x, sh.data.arena.top, sh.z);
+    if (rockAnim > 0) rockAnim = Math.max(0, rockAnim - dt * 1.2);
+    const creaking = sh.creaked && !sh.defeated;
+    m.hull.rotation.x = creaking ? Math.sin(time * 18) * 0.03 : Math.sin(rockAnim * Math.PI * 3) * 0.18 * rockAnim + Math.sin(time * 1.2) * 0.02;
+    sh.cannons.forEach((c, k) => {
+      m.corks[k].visible = c.corked;
+      const cx = sh!.x + c.at;
+      m.cannons[k].rotation.y = c.corked ? 0 : Math.atan2(body.x - cx, body.z - sh!.z);
+    });
+    (m.flag.material as THREE.MeshStandardMaterial).color.set(sh.defeated ? 0xffffff : 0x15182a);
+    m.captain.rotation.y = Math.atan2(body.x - (sh.x - SHIP_LEN / 2 + 1.1), body.z - sh.z);
+    m.captain.position.y = SHIP_DECK + 1.3 + (sh.defeated ? Math.abs(Math.sin(time * 6)) * 0.15 : 0);
+    lobPool.forEach((l) => (l.ball.visible = l.ring.visible = false));
+    sh.balls.forEach((bl, i) => {
+      const p = lobSlot(i);
+      const t = Math.min(1, bl.t / bl.flight);
+      p.ball.position.set(bl.fx + (bl.tx - bl.fx) * t, bl.fy + (bl.ty - bl.fy) * t + Math.sin(Math.PI * t) * 3, bl.fz + (bl.tz - bl.fz) * t);
+      p.ball.visible = p.ring.visible = true;
+      p.ring.position.set(bl.tx, bl.ty + 0.04, bl.tz);
+      p.ring.scale.setScalar(1.3 - t * 0.3);
+      (p.ring.material as THREE.MeshBasicMaterial).opacity = 0.35 + t * 0.6;
+    });
+    $('boss-fill').style.width = `${(shipHp(sh) / sh.cannons.length) * 100}%`;
+    $('boss-hp').textContent = `💥 ${shipHp(sh)} / ${sh.cannons.length}`;
+    $('boss-state').textContent = creaking
+      ? '🌊 The ship creaks! JUMP when it rocks!'
+      : onDeck(sh, body)
+        ? '🐾 On deck! Claw a cannon with F to cork it!'
+        : sh.furious
+          ? '😱 The crew panics! Faster, and more rocking!'
+          : '🏴‍☠️ Run on the water and double jump onto the deck!';
+  }
   if (gl && gullModel) {
     const m = gullModel;
     const beaten = gl.phase === 'beaten';
@@ -1640,6 +1805,12 @@ function drawRobot(s: RobotState, m: RobotModel, dt: number) {
   },
   get gull() {
     return gl;
+  },
+  get ship() {
+    return sh;
+  },
+  get sensing() {
+    return sense.left > 0;
   },
   /** The moving obstacles (for browser tests). */
   get obstacles() {
