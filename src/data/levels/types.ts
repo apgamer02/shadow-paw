@@ -67,7 +67,7 @@ export type RouteStep =
     }
   | { ride: number }
   /** stand still until a neon tile just lit up, a wind gust just stopped, a cheese press just went up, or a pulley lantern is right in front */
-  | { wait: 'blink' | 'gust' | 'press' | 'hook' | 'firework'; index: number }
+  | { wait: 'blink' | 'gust' | 'press' | 'hook' | 'firework' | 'fish'; index: number }
   /** jump onto a floating lantern of column N as it comes up, and ride it until Miko is this high */
   | { lantern: number; until: number }
   /** wait for crane N's platform to swing close to (x, z), hop on, and ride it until it is near the second point */
@@ -101,8 +101,6 @@ export interface Mission extends ObstacleData {
   boss?: BossData;
   /** Market look: paper lanterns and striped stall roofs instead of plain rooftops. */
   setting?: 'rooftops' | 'market' | 'harbour';
-  /** Harbour water at this height. Falling in sends Miko back, unless she can run on it (Splash Dash). */
-  water?: { y: number };
   /** Glowing yarn hooks. With the Grappling Yarn power, jump near one and press jump again to swing to it. */
   hooks?: Vec3[];
   /** Where Shade stands watching (a story moment at the end of a chapter). */

@@ -25,6 +25,9 @@ interface Views {
   waves: THREE.Group[][];
   whirlpools: { disc: THREE.Mesh; rings: THREE.Mesh[] }[];
   hidden: { g: THREE.Group; mats: THREE.MeshStandardMaterial[] }[];
+  fakes: { g: THREE.Group; top: THREE.MeshStandardMaterial; cross: THREE.MeshBasicMaterial }[];
+  fish: THREE.Group[];
+  currents: THREE.Mesh[][];
   cranes: { arm: THREE.Group; cable: THREE.Mesh; platform: THREE.Group }[];
   fireworks: { rocket: THREE.Mesh; trail: THREE.Mesh; sparks: THREE.Mesh[]; flash: THREE.Mesh; baseY: number }[];
 }
@@ -610,7 +613,52 @@ export class ObstacleView {
       scene.add(g);
       return { g, mats: [stone, rune] };
     });
-    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings, blinks, belts, gusts, pots, barrels, turntables, presses, updrafts, lanterns, fireworks, buoys, cranes, waves, whirlpools, hidden };
+    // fake stones look just like the wooden stepping stones; Cat-Sense turns them see-through red with an X
+    const fakes = (d.fakes ?? []).map((f) => {
+      const g = new THREE.Group();
+      g.position.set(f.x, f.top, f.z);
+      const top = new THREE.MeshStandardMaterial({ color: 0xa8865e, roughness: 0.85, transparent: true, opacity: 1, emissive: 0xff2244, emissiveIntensity: 0 });
+      const s = new THREE.Mesh(new THREE.BoxGeometry(f.size, 0.35, f.size), top);
+      s.position.y = -0.175;
+      g.add(s);
+      const cross = new THREE.MeshBasicMaterial({ color: 0xff2244, transparent: true, opacity: 0 });
+      for (const a of [0.785, -0.785]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(f.size * 1.1, 0.05, 0.16), cross);
+        bar.rotation.y = a;
+        bar.position.y = 0.04;
+        g.add(bar);
+      }
+      scene.add(g);
+      return { g, top, cross };
+    });
+    // leaping river fish: big orange-and-white carp with fins
+    const fish = (d.leapingFish ?? []).map(() => {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 12), mat(0xff8a2a, 0.25));
+      body.scale.set(0.7, 0.8, 1.6);
+      body.castShadow = true;
+      g.add(body);
+      block(g, [0.05, 0.5, 0.5], mat(0xf4efe6), [0, 0, -0.8]);
+      block(g, [0.04, 0.3, 0.4], mat(0xff8a2a), [0, 0.35, 0]);
+      for (const sx of [-0.2, 0.2]) block(g, [0.06, 0.08, 0.06], mat(0x14110e), [sx, 0.12, 0.45]);
+      scene.add(g);
+      return g;
+    });
+    // currents: pale streaks sliding along the water the way it flows
+    const currents = (d.currents ?? []).map((c) =>
+      Array.from({ length: 16 }, (_, k) => {
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.4, 0.08),
+          new THREE.MeshBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.5, depthWrite: false }),
+        );
+        m.rotation.x = -Math.PI / 2;
+        m.rotation.z = -Math.atan2(c.push[1], c.push[0]);
+        m.userData = { seed: (k * 0.618) % 1, lane: ((k * 0.37) % 1) - 0.5 };
+        scene.add(m);
+        return m;
+      }),
+    );
+    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings, blinks, belts, gusts, pots, barrels, turntables, presses, updrafts, lanterns, fireworks, buoys, cranes, waves, whirlpools, hidden, fakes, fish, currents };
   }
 
   /** Draw everything for this moment. Returns where flower pots just landed (for a puff of dust). */
@@ -758,7 +806,42 @@ export class ObstacleView {
         g.scale.y = Math.max(0.01, Math.min(1, t * 12, (1 - t) * 12));
       });
     });
-    this.v.whirlpools.forEach((wp) => (wp.disc.rotation.z = time * 2.2));
+    this.v.whirlpools.forEach((wp) => {
+      wp.disc.rotation.z = time * 2.2;
+      if (o.data.water) wp.disc.position.y = o.waterY() + 0.03;
+    });
+    this.v.fakes.forEach((f) => {
+      const s = this.sense;
+      f.top.opacity = 1 - s * 0.6;
+      f.top.emissiveIntensity = s * 0.9;
+      f.cross.opacity = s;
+    });
+    this.v.fish.forEach((g, i) => {
+      const p = o.fishPoint(i);
+      const data = o.data.leapingFish![i];
+      g.visible = p.out;
+      g.position.set(p.x, p.y, p.z);
+      const dx = data.to[0] - data.from[0];
+      const dz = data.to[1] - data.from[1];
+      // nose up on the way up, nose down on the way down
+      const k = Math.min(1, cyclePhase(o.time, data.period, data.offset) * 2);
+      g.rotation.set(-(0.5 - k) * 2.2, Math.atan2(dx, dz), 0);
+    });
+    this.v.currents.forEach((lane, i) => {
+      const c = o.data.currents![i];
+      const sp = Math.hypot(c.push[0], c.push[1]) || 1;
+      const ux = c.push[0] / sp;
+      const uz = c.push[1] / sp;
+      const reach = Math.abs(ux) > Math.abs(uz) ? c.w : c.d;
+      const span = Math.abs(ux) > Math.abs(uz) ? c.d : c.w;
+      lane.forEach((m) => {
+        const t = ((m.userData.seed as number) + time * 0.35) % 1;
+        const along = (t - 0.5) * reach;
+        const across = (m.userData.lane as number) * span;
+        m.position.set(c.x + ux * along - uz * across, o.waterY() + 0.04, c.z + uz * along + ux * across);
+        (m.material as THREE.MeshBasicMaterial).opacity = 0.5 * Math.sin(Math.PI * t);
+      });
+    });
     this.v.hidden.forEach((h, i) => {
       const s = this.sense;
       const [stone, rune] = h.mats;

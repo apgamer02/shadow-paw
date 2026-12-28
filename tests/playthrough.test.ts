@@ -29,6 +29,7 @@ describe('robot playthrough', () => {
       let pressHits = 0;
       let fireworkHits = 0;
       let waveHits = 0;
+      let fishHits = 0;
       let whirlHits = 0;
       let zips = 0;
       let glides = 0;
@@ -43,6 +44,7 @@ describe('robot playthrough', () => {
         if (ev.includes('press')) pressHits++;
         if (ev.includes('firework')) fireworkHits++;
         if (ev.includes('wave')) waveHits++;
+        if (ev.includes('fish')) fishHits++;
         if (ev.includes('whirlpool')) whirlHits++;
         // a conveyor belt or the wind pushes Miko: lean against it, so she still goes where she wants
         const floor = body.onGround ? body.ground : null;
@@ -59,9 +61,9 @@ describe('robot playthrough', () => {
         const wasGliding = body.gliding;
         const hadZip = body.zip;
         const wasOnWater = body.ground === WATER_GROUND;
-        step(body, { x, z, jump, wind: obs.wind, lift: obs.lift }, DT, [...statics, ...obs.boxes()], maxJumps, wallRun, hooks, glide, m.ziplines ?? [], m.water ? { y: m.water.y, run: splash } : null);
+        step(body, { x, z, jump, wind: obs.wind, lift: obs.lift }, DT, [...statics, ...obs.boxes()], maxJumps, wallRun, hooks, glide, m.ziplines ?? [], m.water ? { y: obs.waterY(), run: splash } : null);
         if (body.ground === WATER_GROUND && !wasOnWater) waterRuns++;
-        if (m.water) expect(body.y, `fell in the water; last steps: ${log.slice(-3).join(' | ')}`).toBeGreaterThan(m.water.y - 0.3);
+        if (m.water) expect(body.y, `fell in the water; last steps: ${log.slice(-3).join(' | ')}`).toBeGreaterThan(obs.waterY() - 0.3);
         if (body.zip && !hadZip) zips++;
         if (body.grapple && !hadHook) swings++;
         if (body.gliding && !wasGliding) glides++;
@@ -166,6 +168,9 @@ describe('robot playthrough', () => {
           } else if (s.wait === 'press') {
             while (obs.pressHeight(s.index) === PRESS_UP && f++ < 120 * 20) tick(0, 0, false);
             while (obs.pressHeight(s.index) < PRESS_UP && f++ < 120 * 20) tick(0, 0, false);
+          } else if (s.wait === 'fish') {
+            while (!obs.fishPoint(s.index).out && f++ < 120 * 20) tick(0, 0, false);
+            while (obs.fishPoint(s.index).out && f++ < 120 * 20) tick(0, 0, false);
           } else if (s.wait === 'firework') {
             while (obs.fireworkState(s.index) !== 1 && f++ < 120 * 20) tick(0, 0, false);
             while (obs.fireworkState(s.index) === 1 && f++ < 120 * 20) tick(0, 0, false);
@@ -250,6 +255,7 @@ describe('robot playthrough', () => {
       expect(pressHits, 'the robot should be able to time the cheese presses').toBe(0);
       expect(fireworkHits, 'the robot should be able to steer around the fireworks').toBe(0);
       expect(waveHits, 'the robot should be able to jump the waves').toBe(0);
+      expect(fishHits, 'the robot should be able to time the leaping fish').toBe(0);
       expect(whirlHits, 'the robot should be able to steer around the whirlpools').toBe(0);
       expect(zips, 'zip lines ridden').toBe((m.ziplines ?? []).length);
       if (m.boss?.reward === 'splashDash') expect(waterRuns, 'runs on water after winning the Splash Dash').toBeGreaterThanOrEqual(2);

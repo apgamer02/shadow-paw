@@ -1088,7 +1088,7 @@ function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; s
   const zipBefore = body.zip;
   const push = knock && time < knock.until ? knock : null;
   const wind: [number, number] | undefined = push ? [(obs.wind?.[0] ?? 0) + push.x, (obs.wind?.[1] ?? 0) + push.z] : obs.wind;
-  step(body, { ...inp, wind, lift: obs.lift }, dt, allBoxes(), maxJumps(), powers.has('wallRun'), yarnHooks(), powers.has('glideCape'), mission.ziplines ?? [], mission.water ? { y: mission.water.y, run: powers.has('splashDash') } : null);
+  step(body, { ...inp, wind, lift: obs.lift }, dt, allBoxes(), maxJumps(), powers.has('wallRun'), yarnHooks(), powers.has('glideCape'), mission.ziplines ?? [], mission.water ? { y: obs.waterY(), run: powers.has('splashDash') } : null);
   // running on water throws up a little spray
   if (body.ground === WATER_GROUND && (spray -= dt) <= 0) {
     spray = 0.12;
@@ -1145,9 +1145,12 @@ function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; s
   if (time > safeUntil && events.includes('pot')) return hurt(s, '🪴 Bonk! A flower pot! When you see a growing shadow, step out of it.');
   if (time > safeUntil && events.includes('firework')) return hurt(s, '🎆 POP! A firework burst right next to you. Wait for the boom, then go.');
   if (time > safeUntil && events.includes('press')) return hurt(s, '🧀 Squish! The cheese press came down. Wait for it to go UP, then run under it.');
+  if (time > safeUntil && events.includes('wave')) return hurt(s, '🌊 Splosh! A wave knocked you over. Jump over the waves as they roll at you.');
+  if (time > safeUntil && events.includes('whirlpool')) return hurt(s, '🌀 Glug! The whirlpool pulled you under. Steer away from the swirl and keep running.');
+  if (time > safeUntil && events.includes('fish')) return hurt(s, '🐟 Boing! A leaping fish bumped you. Wait for it to splash down, then go.');
   if (time > safeUntil && events.includes('barrel')) return hurt(s, '🛢 A barrel rolled into you! Jump over them as they come.');
-  if (mission.water && body.y < mission.water.y - 0.5) {
-    fx.puff(body.x, mission.water.y, body.z);
+  if (mission.water && body.y < obs.waterY() - 0.5) {
+    fx.puff(body.x, obs.waterY(), body.z);
     return hurt(s, powers.has('splashDash') ? '💦 Splash! Keep running to stay on top of the water.' : '💦 Splash! Cats can\'t swim (yet). Hop on the buoys and piers.');
   }
   if (hasFallen(body)) {
@@ -1681,6 +1684,7 @@ function frame(now: number) {
     if (Math.hypot(body.x - x, body.z - z) < 12) audio.play('crack');
   }
   world.update(time, dt);
+  if (mission.water) world.setWaterY(obs.waterY());
   fx.update(dt);
   world.kitten.root.position.y = mission.goal[1] + Math.abs(Math.sin(time * 4)) * 0.15;
   animateCat(world.kitten, time, 0, false);
