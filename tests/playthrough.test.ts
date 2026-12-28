@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MISSIONS } from '../src/data/levels';
 import { missionBoxes } from '../src/data/levels/types';
 import { distToSegment, moverPhase, Obstacles, POT_FALL } from '../src/game/obstacles';
-import { hasFallen, makeBody, PHYS, step, type Box } from '../src/game/physics';
+import { hasFallen, hookInReach, makeBody, PHYS, step, type Box } from '../src/game/physics';
 
 const DT = 1 / 120;
 const inside = (b: Box, x: number, z: number) => x >= b.min[0] && x <= b.max[0] && z >= b.min[2] && z <= b.max[2];
@@ -15,12 +15,15 @@ describe('robot playthrough', () => {
       const statics = missionBoxes(m.roofs, m.crates);
       let maxJumps = m.startPowers?.includes('doubleJump') ? 2 : 1;
       let wallRun = !!m.startPowers?.includes('wallRun');
+      let hooks = m.startPowers?.includes('grapplingYarn') ? (m.hooks ?? []) : [];
       const obs = new Obstacles(m);
       const body = makeBody(m.start);
       const log: string[] = [];
       let fanHits = 0;
       let barrelHits = 0;
       let potHits = 0;
+      let swings = 0;
+      const wallsUsed = new Set<unknown>();
 
       const tick = (x: number, z: number, jump: boolean) => {
         const ev = obs.update(DT, body);
@@ -38,7 +41,10 @@ describe('robot playthrough', () => {
           x = vx / l;
           z = vz / l;
         }
-        step(body, { x, z, jump, wind: obs.wind }, DT, [...statics, ...obs.boxes()], maxJumps, wallRun);
+        const hadHook = body.grapple;
+        step(body, { x, z, jump, wind: obs.wind }, DT, [...statics, ...obs.boxes()], maxJumps, wallRun, hooks);
+        if (body.grapple && !hadHook) swings++;
+        if (body.onWall) wallsUsed.add(body.lastWall);
         expect(hasFallen(body), `fell; last steps: ${log.slice(-3).join(' | ')}`).toBe(false);
       };
 
@@ -66,23 +72,35 @@ describe('robot playthrough', () => {
         return Math.min(edgeX, edgeZ) < 0.35;
       };
 
-      const runTo = (tx: number, ty: number, tz: number, opts: { jumpAt?: number; bounce?: boolean; double?: boolean; wall?: boolean } = {}) => {
+      const runTo = (
+        fx: number,
+        ty: number,
+        fz: number,
+        opts: { jumpAt?: number; bounce?: boolean; double?: boolean; wall?: boolean; via?: [number, number][]; yarn?: boolean } = {},
+      ) => {
         let wasOnWall = false;
+        const via = [...(opts.via ?? [])];
         for (let f = 0; f < 120 * 20; f++) {
+          // head for the next "via" point first, then the target
+          while (via.length && Math.hypot(via[0][0] - body.x, via[0][1] - body.z) < 0.8) via.shift();
+          const tx = via.length ? via[0][0] : fx;
+          const tz = via.length ? via[0][1] : fz;
           const dx = tx - body.x;
           const dz = tz - body.z;
           const len = Math.hypot(dx, dz);
           if (opts.bounce && body.bounced) return;
-          if (!opts.bounce && body.onGround && len < 0.6 && Math.abs(body.y - ty) < 0.05) return;
+          if (!via.length && !opts.bounce && body.onGround && len < 0.6 && Math.abs(body.y - ty) < 0.05) return;
           const k = len > 0.05 ? Math.min(1, len / 0.3) / len : 0;
           // second jump near the top of the first one, if the target is still higher or far away
           const second = !!opts.double && !body.onGround && body.jumpsUsed === 1 && body.vy < 1.5 && (ty > body.y - 0.2 || len > 2);
           // leap off the end of a run-wall
           const offWall = !!opts.wall && wasOnWall && !body.onWall && !body.onGround;
           wasOnWall = body.onWall;
-          tick(dx * k, dz * k, offWall || second || wantsJump(dx / (len || 1), dz / (len || 1), tx, tz, opts.jumpAt));
+          // throw the yarn at a hook in reach
+          const swing = !!opts.yarn && !body.onGround && !body.grapple && body.coyote <= 0 && hookInReach(body, hooks) !== null;
+          tick(dx * k, dz * k, swing || offWall || (!opts.yarn && second) || wantsJump(dx / (len || 1), dz / (len || 1), tx, tz, opts.jumpAt));
         }
-        throw new Error(`could not reach ${tx},${ty},${tz}; Miko is at ${body.x.toFixed(2)},${body.y.toFixed(2)},${body.z.toFixed(2)}`);
+        throw new Error(`could not reach ${fx},${ty},${fz}; Miko is at ${body.x.toFixed(2)},${body.y.toFixed(2)},${body.z.toFixed(2)}`);
       };
 
       for (const s of m.route) {
@@ -92,6 +110,7 @@ describe('robot playthrough', () => {
           expect(m.boss, 'a defeatBoss step needs a boss').toBeDefined();
           if (m.boss!.reward === 'doubleJump') maxJumps = 2;
           if (m.boss!.reward === 'wallRun') wallRun = true;
+          if (m.boss!.reward === 'grapplingYarn') hooks = m.hooks ?? [];
           continue;
         }
         if ('wait' in s) {
@@ -132,6 +151,11 @@ describe('robot playthrough', () => {
       expect(Math.hypot(body.x - gx, body.z - gz)).toBeLessThan(1);
       expect(body.y).toBeCloseTo(gy);
       expect(fanHits, 'the robot should be able to jump over the fan').toBe(0);
+      // every yarn hook gets used, and every paw-mark wall gets run on
+      expect(swings, 'swings on yarn hooks').toBe((m.hooks ?? []).length);
+      const walls = m.roofs.filter((r) => r.kind === 'wall').length;
+      if (m.boss?.kind !== 'twins') expect(wallsUsed.size, 'walls run on').toBe(walls);
+      else expect(wallsUsed.size, 'walls run on (the tower walls are for the boss fight)').toBe(walls - 2);
       expect(barrelHits, 'the robot should be able to jump over the barrels').toBe(0);
       // flower pots are about timing; the robot does not wait for them, so allow a bonk or two
       expect(potHits, `flower pots should be dodgeable (fall time ${POT_FALL}s)`).toBeLessThan(3);

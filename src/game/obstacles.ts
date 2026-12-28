@@ -12,6 +12,7 @@
 //  - Wind blowers: big fans that blow Miko sideways while the leaves fly. Cross when the wind stops.
 //  - Flower pots: a sleepy pigeon knocks pots off a high shelf. A shadow grows where one will land.
 //  - Rolling barrels: Rat Gang barrels roll across the roof. Jump over them.
+//  - Spinning stall tops: round market-stall roofs that turn and carry Miko around with them.
 import type { Body, Box, Vec3 } from './physics';
 import { PHYS } from './physics';
 
@@ -158,7 +159,17 @@ export interface Barrel {
   count: number;
 }
 
+export interface Turntable {
+  x: number;
+  z: number;
+  radius: number;
+  top: number;
+  /** Turning speed in radians per second (negative turns the other way). */
+  speed: number;
+}
+
 export interface ObstacleData {
+  turntables?: Turntable[];
   blinks?: Blink[];
   belts?: Belt[];
   gusts?: Gust[];
@@ -246,6 +257,7 @@ export class Obstacles {
   readonly bounceAge: number[];
   readonly blinkBoxes: Box[];
   readonly beltBoxes: Box[];
+  readonly turntableBoxes: Box[];
   /** The wind blowing on Miko right now, if any. Pass it to step(). */
   wind: [number, number] | undefined;
   private potPhase: number[];
@@ -254,6 +266,11 @@ export class Obstacles {
     this.blinkBoxes = (data.blinks ?? []).map(() => ({ min: [0, 0, 0], max: [0, 0, 0] }));
     this.beltBoxes = (data.belts ?? []).map((b) => ({ min: [b.x - b.w / 2, b.top - 0.3, b.z - b.d / 2], max: [b.x + b.w / 2, b.top, b.z + b.d / 2], push: b.push }));
     this.potPhase = (data.pots ?? []).map(() => 0);
+    this.turntableBoxes = (data.turntables ?? []).map((t) => ({
+      min: [t.x - t.radius, t.top - 0.4, t.z - t.radius],
+      max: [t.x + t.radius, t.top, t.z + t.radius],
+      round: { cx: t.x, cz: t.z, r: t.radius },
+    }));
     this.moverBoxes = (data.movers ?? []).map(() => ({ min: [0, 0, 0], max: [0, 0, 0] }));
     this.bouncerBoxes = (data.bouncers ?? []).map((b) => ({
       min: [b.x - b.w / 2, b.base, b.z - b.d / 2],
@@ -276,6 +293,10 @@ export class Obstacles {
   moverCenter(i: number): Vec3 {
     const m = this.data.movers![i];
     return lerp3(m.from, m.to, moverPhase(this.time, m.period));
+  }
+
+  turntableAngle(i: number): number {
+    return this.time * this.data.turntables![i].speed;
   }
 
   spinnerAngle(i: number): number {
@@ -375,7 +396,7 @@ export class Obstacles {
 
   /** Every solid box that moves or changes. Add these to the buildings when moving Miko. */
   boxes(): Box[] {
-    return [...this.moverBoxes, ...this.bouncerBoxes, ...this.crumbles.map((c) => c.box), ...this.blinkBoxes, ...this.beltBoxes];
+    return [...this.moverBoxes, ...this.bouncerBoxes, ...this.crumbles.map((c) => c.box), ...this.blinkBoxes, ...this.beltBoxes, ...this.turntableBoxes];
   }
 
   /**
@@ -411,6 +432,16 @@ export class Obstacles {
         body.y += b.max[1] - before[i][1];
         body.z += b.max[2] - before[i][2];
       }
+    });
+
+    // spinning stall tops carry Miko around their middle
+    (this.data.turntables ?? []).forEach((t, i) => {
+      if (body.ground !== this.turntableBoxes[i]) return;
+      const a = t.speed * dt;
+      const dx = body.x - t.x;
+      const dz = body.z - t.z;
+      body.x = t.x + dx * Math.cos(a) - dz * Math.sin(a);
+      body.z = t.z + dx * Math.sin(a) + dz * Math.cos(a);
     });
 
     // fan blades

@@ -94,6 +94,15 @@ The owner does not want Mario-style "jump on the head" boss fights. Bosses are f
 - **Clear feedback:** health bar with numbers, an anger meter, damage numbers, flashes, knockback and screen shake.
 - Nobody gets hurt for real: a beaten boss gives up and becomes a friend.
 
+## Chapter 2, Mission 1: the Cheese Twins (built 2026-12-28)
+- **Place:** the Night Market. Striped stall roofs, strings of paper lanterns, spinning round stall tops.
+- **Cheddar and Brie** sit on two tall lookout towers in the market square. One rolls giant cheese wheels at Miko (jump them).
+  The towers are too high for a double jump: Wall Run along the paw wall next to a tower, jump off onto the top,
+  and the twin is CORNERED. Claw them. The other twin lobs stinky cheese balls (red ring) to help.
+  After three hits the cornered twin slides down a pole and the twins swap jobs. When one gives up, the other is FURIOUS.
+- They give up, share their cheese, and drop the scroll. **Grappling Yarn:** jump near a glowing pink hook and press
+  jump again: the yarn swings Miko to it and flings her on.
+
 ## Rat Gang lookouts (owner decision 2026-12-27)
 The player can either escape them or get rid of them:
 - **Escape:** sneak past while a lookout walks away.

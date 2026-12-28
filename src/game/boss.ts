@@ -12,7 +12,7 @@ import type { Box } from './physics';
 
 export type BossPhase = 'prowl' | 'angry' | 'charge' | 'dazed' | 'tired' | 'swat' | 'searching' | 'defeated';
 export type BossEvent = 'angry' | 'charge' | 'crash' | 'skid' | 'swat-windup' | 'hit-miko' | 'lost' | 'found' | 'calm' | 'furious';
-export type Power = 'doubleJump' | 'wallRun';
+export type Power = 'doubleJump' | 'wallRun' | 'grapplingYarn';
 
 /** A tall stack of crates Squeaks the Rat Scout sits on. Too high for one jump: you need the Double Jump. */
 export interface Perch {
@@ -20,10 +20,12 @@ export interface Perch {
   z: number;
   /** Height of the stack above the arena roof. */
   height: number;
+  /** Width of the tower (the Cheese Twins' towers are big). */
+  size?: number;
 }
 
 export interface BossData {
-  kind: 'brutus' | 'squeaks';
+  kind: 'brutus' | 'squeaks' | 'twins';
   name: string;
   /** The roof Brutus lives on. He never leaves it. */
   arena: { x: number; z: number; w: number; d: number; top: number };
@@ -32,7 +34,7 @@ export interface BossData {
   health: number;
   /** The power Miko learns from the scroll the boss gives back. */
   reward: Power;
-  /** Squeaks only: the crate towers he hops between. */
+  /** Squeaks: the crate towers he hops between. The Cheese Twins: their two lookout towers. */
   perches?: Perch[];
 }
 

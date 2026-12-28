@@ -8,7 +8,8 @@ import { Audio } from './engine/audio';
 import { Effects } from './game/fx';
 import { CRUMBLE_SHAKE, Obstacles } from './game/obstacles';
 import { ObstacleView } from './game/obstacle-view';
-import { animateCat, makeAcorn, makeCat, makeDog, makeScroll, makeSqueaks } from './game/characters';
+import { animateCat, makeAcorn, makeCat, makeCheeseTwin, makeCheeseWheel, makeDog, makeScroll, makeSqueaks, makeStinkyCheese, makeYarnHook } from './game/characters';
+import { createTwins, hitTwin, lobPoint, towerTop, TWINS, twinsHp, twinsMaxHp, updateTwins, type TwinsState } from './game/twins';
 import { acornPoint, createSqueaks, hitSqueaks, SQUEAKS, updateSqueaks, type SqueaksState } from './game/squeaks';
 import { BOSS, createBoss, hitBoss, updateBoss, type BossState, type Power } from './game/boss';
 import { DIFFICULTY, DIFFICULTY_ORDER, type Difficulty } from './game/difficulty';
@@ -26,7 +27,7 @@ import {
   SWIPE_RANGE,
   type MissionState,
 } from './game/mission-state';
-import { groundUnder, hasFallen, makeBody, PHYS, step, type Body } from './game/physics';
+import { groundUnder, hasFallen, hookInReach, makeBody, PHYS, step, type Body } from './game/physics';
 import { loadProgress, saveResult } from './game/progress';
 import { buildWorld } from './game/world';
 
@@ -102,9 +103,47 @@ function acornSlot(i: number) {
 }
 const POWER_TEXT: Record<Power, string> = {
   doubleJump: '⚡ NEW POWER: DOUBLE JUMP! Press jump again while you are in the air to jump even higher!',
+  grapplingYarn: '⚡ NEW POWER: GRAPPLING YARN! Jump near a glowing pink hook, then press jump AGAIN: your yarn swings you to it, and you fly on!',
   wallRun: '⚡ NEW POWER: WALL RUN! Jump next to a wall with glowing purple paw marks and keep running. Miko runs along the wall! Press jump at the end to leap off.',
 };
 let wallSparkle = 0;
+
+// ---------- the Cheese Twins (Chapter 2, Mission 1)
+let tw: TwinsState | null = null;
+const twinModels = mission.boss?.kind === 'twins' ? [makeCheeseTwin('cheddar'), makeCheeseTwin('brie')] : [];
+twinModels.forEach((t) => scene.add(t.root));
+const wheelPool: THREE.Group[] = [];
+const lobPool: { ball: THREE.Group; ring: THREE.Mesh }[] = [];
+function wheelSlot(i: number) {
+  while (wheelPool.length <= i) {
+    const w = makeCheeseWheel(TWINS.wheelRadius);
+    scene.add(w);
+    wheelPool.push(w);
+  }
+  return wheelPool[i];
+}
+function lobSlot(i: number) {
+  while (lobPool.length <= i) {
+    const ball = makeStinkyCheese();
+    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xff3344, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    scene.add(ball, ring);
+    lobPool.push({ ball, ring });
+  }
+  return lobPool[i];
+}
+
+// ---------- yarn hooks (Grappling Yarn power)
+const hookModels = (mission.hooks ?? []).map((h) => {
+  const m = makeYarnHook();
+  m.position.set(...h);
+  scene.add(m);
+  return m;
+});
+const yarnLine = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 6), new THREE.MeshBasicMaterial({ color: 0xff7ad8 }));
+yarnLine.visible = false;
+scene.add(yarnLine);
+const yarnHooks = () => (powers.has('grapplingYarn') ? (mission.hooks ?? []) : []);
 // Miko's attacks
 let facing = 0;
 let combo = 0;
@@ -272,11 +311,13 @@ function begin(d: Difficulty) {
   const bossHp = mission.boss ? Math.round(mission.boss.health * DIFFICULTY[d].bossHealth) : 0;
   boss = mission.boss?.kind === 'brutus' ? createBoss(mission.boss, bossHp) : null;
   sq = mission.boss?.kind === 'squeaks' ? createSqueaks(mission.boss, bossHp) : null;
+  tw = mission.boss?.kind === 'twins' ? createTwins(mission.boss, bossHp) : null;
+  twinModels.forEach((t) => (t.slice.visible = false));
   if (rat) {
     rat.flag.visible = false;
     rat.root.visible = true;
   }
-  $('boss-title').textContent = mission.boss ? `${mission.boss.kind === 'squeaks' ? '🐀' : '🐶'} ${mission.boss.name.toUpperCase()}` : '';
+  $('boss-title').textContent = mission.boss ? `${({ squeaks: '🐀', twins: '🧀', brutus: '🐶' } as const)[mission.boss.kind]} ${mission.boss.name.toUpperCase()}` : '';
   bossSeen = false;
   scroll.visible = scrollBeam.visible = false;
   $('boss').hidden = true;
@@ -299,6 +340,11 @@ function begin(d: Difficulty) {
 function respawn() {
   if (!state) return;
   if (boss && boss.phase !== 'defeated') Object.assign(boss, { x: boss.data.start[0], z: boss.data.start[1], phase: 'prowl', timer: 0, rage: 0, chain: 0 });
+  if (tw) {
+    tw.wheels.length = 0;
+    tw.lobs.length = 0;
+    tw.rollTimer = Math.max(tw.rollTimer, 1.5);
+  }
   if (sq) {
     sq.acorns.length = 0;
     sq.throwTimer = Math.max(sq.throwTimer, 1.5);
@@ -529,6 +575,89 @@ function simulateSqueaks(s: MissionState, dt: number): boolean {
   return false;
 }
 
+// ---------- the Cheese Twins fight. Returns true if Miko got hurt (and was sent back).
+function damageTwin(i: number, amount: number) {
+  if (!tw) return;
+  const r = hitTwin(tw, i, amount);
+  if (!r.dealt) return;
+  const p = tw.towers[i];
+  const y = towerTop(tw, p);
+  hitStop = 0.06;
+  shake = 0.25;
+  audio.play('bonk');
+  fx.sparkle(p.x, y + 1.2, p.z, 0xffe066);
+  pop(`-${r.dealt}`, p.x, y + 2, p.z, r.dealt > 1 ? '#ff9a3c' : '#ffe066', r.dealt > 1);
+  if (r.gaveUp && !r.defeated) {
+    twinModels[i].slice.visible = true;
+    toast(`🧀 ${tw.twins[i].name} gives up! But ${tw.twins[1 - i].name} is FURIOUS and rolls TWO wheels at a time!`, 3.5);
+  }
+  if (r.defeated) {
+    twinModels.forEach((t) => (t.slice.visible = true));
+    fx.puff(p.x, y, p.z);
+    shake = 0.6;
+    const a = tw.data.arena;
+    toast('🏆 You beat the Cheese Twins! They share their cheese and drop the stolen Shadow Paw scroll. Grab it!', 4);
+    pop('Want some cheese? 🧀', p.x, y + 2.4, p.z, '#ffffff', true);
+    scroll.position.set(a.x, a.top + 1.2, a.z);
+    scroll.visible = scrollBeam.visible = true;
+    scrollBeam.position.set(a.x, a.top + 6, a.z);
+    $('boss').hidden = true;
+  }
+}
+
+function simulateTwins(s: MissionState, dt: number): boolean {
+  if (!tw) return false;
+  const rules = DIFFICULTY[s.difficulty];
+  const a = tw.data.arena;
+  const onArena = Math.abs(body.x - a.x) < a.w / 2 && Math.abs(body.z - a.z) < a.d / 2 && body.y > a.top - 1;
+  if (onArena && !bossSeen && !tw.defeated) {
+    bossSeen = true;
+    $('boss').hidden = false;
+  }
+  bossHintCooldown = Math.max(0, bossHintCooldown - dt);
+  // the pounce-dash hits a cornered twin
+  tw.towers.forEach((p, i) => {
+    if (time < dashUntil && !dashHit && tw!.twins[i].phase === 'cornered' && Math.hypot(body.x - p.x, body.z - p.z) < 2.2) {
+      dashHit = true;
+      dashUntil = time;
+      damageTwin(i, 2);
+    }
+  });
+  const ground = groundUnder(body.x, body.z, body.y + 0.05, allBoxes()) ?? body.y;
+  for (const e of updateTwins(tw, dt, body, ground, rules.guardSpeed, rules.bossStun)) {
+    if (e === 'roll') {
+      audio.play('land');
+      bossHint('🧀 A cheese wheel is rolling at you! JUMP over it!');
+    }
+    if (e === 'lob') bossHint('🎯 Stinky cheese incoming! Watch for the red ring.');
+    if (e === 'splat') audio.play('land');
+    if (e === 'eek') {
+      audio.play('bounce');
+      const i = tw.twins.findIndex((t) => t.phase === 'cornered');
+      if (i >= 0) pop('EEK!', tw.towers[i].x, towerTop(tw, tw.towers[i]) + 2.2, tw.towers[i].z, '#ffffff', true);
+      bossHint('😱 Cornered! Claw them with F, quick!');
+    }
+    if (e === 'swap') {
+      audio.play('jump');
+      bossHint('🧀💨 They slid down and swapped jobs! Now the other twin rolls the cheese.');
+    }
+    if (e === 'hit-miko' && time > safeUntil) {
+      shake = 0.4;
+      fx.dust(body.x, body.y, body.z, 10);
+      hurt(s, '🧀 Squish! Jump over the cheese wheels, and step out of the red rings.');
+      return true;
+    }
+  }
+  if (scroll.visible && Math.hypot(body.x - scroll.position.x, body.z - scroll.position.z) < 1.2 && Math.abs(body.y + 0.8 - scroll.position.y) < 1.2) {
+    scroll.visible = scrollBeam.visible = false;
+    powers.add(tw.data.reward);
+    audio.play('win');
+    fx.sparkle(body.x, body.y + 1, body.z, 0xffe9a0);
+    toast(POWER_TEXT[tw.data.reward], 8);
+  }
+  return false;
+}
+
 // ---------- one physics step
 function hurt(s: MissionState, text: string) {
   loseHeart(s);
@@ -540,13 +669,19 @@ function hurt(s: MissionState, text: string) {
 function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; sprint: boolean; boost?: number }, dt: number) {
   const events = obs.update(dt, body);
   const jumpsBefore = body.jumpsUsed;
-  step(body, { ...inp, wind: obs.wind }, dt, allBoxes(), maxJumps(), powers.has('wallRun'));
+  const swingingBefore = body.grapple;
+  step(body, { ...inp, wind: obs.wind }, dt, allBoxes(), maxJumps(), powers.has('wallRun'), yarnHooks());
+  if (body.grapple && !swingingBefore) {
+    audio.play('swipe');
+    fx.sparkle(body.x, body.y + 0.6, body.z, 0xff7ad8);
+  }
   if (body.jumpsUsed === 2 && jumpsBefore === 1) {
     audio.play('bounce');
     fx.sparkle(body.x, body.y + 0.3, body.z, 0x9fe8ff);
   }
   if (boss && simulateBoss(s, dt)) return;
   if (sq && simulateSqueaks(s, dt)) return;
+  if (tw && simulateTwins(s, dt)) return;
   if (body.bounced) {
     audio.play('bounce');
     fx.dust(body.x, body.y, body.z, 10);
@@ -659,6 +794,10 @@ function frame(now: number) {
         const inFront = (dx * Math.sin(facing) + dz * Math.cos(facing)) / (d || 1) > 0.2;
         if (d < BOSS.radius + 1.6 && inFront && Math.abs(body.y - boss.y) < 1.4) damageBoss(state, strong ? 2 : 1, false);
       }
+      if (tw)
+        tw.towers.forEach((p, i) => {
+          if (tw!.twins[i].phase === 'cornered' && Math.hypot(p.x - body.x, p.z - body.z) < 2.6 && Math.abs(body.y - towerTop(tw!, p)) < 1.2) damageTwin(i, strong ? 2 : 1);
+        });
       if (sq && sq.phase === 'panic' && Math.hypot(sq.x - body.x, sq.z - body.z) < SQUEAKS.radius + 1.5 && Math.abs(body.y - sq.y) < 1.2) damageSqueaks(strong ? 2 : 1);
     }
     if (hitStop > 0) {
@@ -913,6 +1052,81 @@ function frame(now: number) {
     scroll.rotation.y = time * 2;
     scroll.position.y = (mission.boss?.arena.top ?? 0) + 1.2 + Math.sin(time * 3) * 0.15;
   }
+  if (tw) {
+    tw.twins.forEach((t, i) => {
+      const m = twinModels[i];
+      const p = tw!.towers[i];
+      const top = towerTop(tw!, p);
+      const ph = t.phase;
+      // sliding down the pole at the back of the tower, then climbing back up
+      const slideY = ph === 'sliding' ? top - Math.sin(Math.PI * (1 - Math.max(0, t.timer) / TWINS.slideTime)) * (top - tw!.data.arena.top) : top;
+      m.root.position.set(p.x, slideY, p.z - (ph === 'sliding' ? 1.3 : 0));
+      m.root.rotation.y = Math.atan2(t.dirX, t.dirZ);
+      m.coat.emissiveIntensity = t.flash > 0 ? 0.8 : 0;
+      const scared = ph === 'cornered' || ph === 'sliding';
+      m.scared.forEach((e) => (e.visible = scared));
+      m.sly.forEach((e) => (e.visible = !scared));
+      const rolling = ph === 'rolling' && tw!.active === i;
+      const push = rolling ? Math.max(0, 1 - tw!.rollTimer / 0.5) : 0;
+      m.arms.forEach((arm, k) => {
+        if (ph === 'beaten') arm.rotation.set(k ? -1.3 : -0.3, 0, k ? -0.2 : 0.3);
+        else if (scared) arm.rotation.set(-2.4, 0, (k ? -1 : 1) * (0.3 + Math.sin(time * 30) * 0.3));
+        else arm.rotation.set(-0.4 - push * 1.2, 0, (k ? -1 : 1) * 0.3);
+      });
+      m.body.position.set(scared ? Math.sin(time * 60) * 0.04 : 0, ph === 'beaten' ? -0.15 : ph === 'watching' ? Math.abs(Math.sin(time * 3)) * 0.04 : 0, 0);
+      m.body.rotation.x = ph === 'beaten' ? -0.25 : push * 0.3;
+      m.tail.rotation.y = Math.sin(time * (scared ? 20 : 3)) * 0.4;
+      m.head.rotation.z = ph === 'beaten' ? Math.sin(time * 2 + i) * 0.15 : 0;
+    });
+    wheelPool.forEach((w) => (w.visible = false));
+    tw.wheels.forEach((w, i) => {
+      const m = wheelSlot(i);
+      m.visible = true;
+      m.position.set(w.x, tw!.data.arena.top, w.z);
+      m.rotation.y = Math.atan2(w.dx, w.dz);
+      m.getObjectByName('spin')!.rotation.x = (w.t * TWINS.wheelSpeed) / TWINS.wheelRadius;
+    });
+    lobPool.forEach((l) => (l.ball.visible = l.ring.visible = false));
+    tw.lobs.forEach((l, i) => {
+      const p = lobSlot(i);
+      const [x, y, z] = lobPoint(l);
+      p.ball.position.set(x, y, z);
+      p.ball.rotation.y = time * 6;
+      p.ball.visible = p.ring.visible = true;
+      const k = Math.min(1, l.t / l.flight);
+      p.ring.position.set(l.tx, l.ty + 0.04, l.tz);
+      p.ring.scale.setScalar(1.3 - k * 0.3);
+      (p.ring.material as THREE.MeshBasicMaterial).opacity = 0.35 + k * 0.6;
+    });
+    $('boss-fill').style.width = `${(twinsHp(tw) / twinsMaxHp(tw)) * 100}%`;
+    $('boss-hp').textContent = `${twinsHp(tw)} / ${twinsMaxHp(tw)}`;
+    const cornered = tw.twins.find((t) => t.phase === 'cornered');
+    const roller = tw.twins[tw.active];
+    $('boss-state').textContent = cornered
+      ? `😱 ${cornered.name} is CORNERED! Claw with F!`
+      : tw.furious
+        ? `😤 ${roller.name} is FURIOUS! Two wheels at a time!`
+        : `🧀 ${roller.name} rolls cheese. Wall Run up a tower to corner a twin!`;
+  }
+  // yarn hooks glow when you have the power, and sparkle when one is in reach
+  if (hookModels.length) {
+    const have = powers.has('grapplingYarn');
+    const reach = have && !body.onGround ? hookInReach(body, mission.hooks ?? []) : null;
+    hookModels.forEach((m, i) => {
+      const ring = m.getObjectByName('ring')!;
+      ring.rotation.y = time * 2;
+      const near = reach === (mission.hooks ?? [])[i];
+      m.scale.setScalar(have ? (near ? 1.35 + Math.sin(time * 16) * 0.08 : 1) : 0.7);
+    });
+    yarnLine.visible = !!body.grapple;
+    if (body.grapple) {
+      const from = new THREE.Vector3(drawPos.x, drawPos.y + 0.8, drawPos.z);
+      const to = new THREE.Vector3(...body.grapple);
+      yarnLine.position.copy(from).add(to).multiplyScalar(0.5);
+      yarnLine.scale.set(1, from.distanceTo(to), 1);
+      yarnLine.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+    }
+  }
   for (const [x, y, z] of obsView.update(time)) {
     fx.dust(x, y, z, 10);
     if (Math.hypot(body.x - x, body.z - z) < 12) audio.play('crack');
@@ -974,6 +1188,9 @@ requestAnimationFrame(frame);
   },
   get squeaks() {
     return sq;
+  },
+  get twins() {
+    return tw;
   },
   get powers() {
     return [...powers];

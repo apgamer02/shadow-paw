@@ -46,7 +46,19 @@ export interface Tip {
  * - ride: wait for moving platform number N, ride it to the far end.
  */
 export type RouteStep =
-  | { to: Vec3; jumpAt?: number; bounce?: boolean; /** press jump again in the air (double jump) */ double?: boolean; /** jump off the end of a run-wall */ wall?: boolean }
+  | {
+      to: Vec3;
+      jumpAt?: number;
+      bounce?: boolean;
+      /** press jump again in the air (double jump) */
+      double?: boolean;
+      /** jump off the end of a run-wall */
+      wall?: boolean;
+      /** points (x, z) to head for on the way, in the air or on the ground (for wall-to-wall runs) */
+      via?: [number, number][];
+      /** throw the yarn at hooks on the way */
+      yarn?: boolean;
+    }
   | { ride: number }
   /** stand still until a neon tile just lit up, or a wind gust just stopped */
   | { wait: 'blink' | 'gust'; index: number }
@@ -77,6 +89,10 @@ export interface Mission extends ObstacleData {
   /** Powers Miko already has when the mission starts. */
   startPowers?: Power[];
   boss?: BossData;
+  /** Market look: paper lanterns and striped stall roofs instead of plain rooftops. */
+  setting?: 'rooftops' | 'market';
+  /** Glowing yarn hooks. With the Grappling Yarn power, jump near one and press jump again to swing to it. */
+  hooks?: Vec3[];
   /** Wooden crates on the boss roof. Miko can stand on them; Brutus crashes into them. Tall stacks are Squeaks's perches. */
   crates?: Crate[];
 }

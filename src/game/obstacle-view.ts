@@ -17,9 +17,27 @@ interface Views {
   gusts: { fans: THREE.Group[]; streaks: THREE.Mesh[]; leaves: THREE.Mesh[] }[];
   pots: { pot: THREE.Group; shadow: THREE.Mesh; ring: THREE.Mesh; pigeon: THREE.Group; shelfY: number; was: number }[];
   barrels: THREE.Group[][];
+  turntables: THREE.Group[];
 }
 
 const NEON = [0x22e6ff, 0xff2e88, 0xb07cff, 0x39ff9c];
+
+/** Red and cream stripes from the middle out, for the round top of a market stall. */
+function stallStripes(a: string, b: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  for (let i = 0; i < 16; i++) {
+    g.fillStyle = i % 2 ? a : b;
+    g.beginPath();
+    g.moveTo(128, 128);
+    g.arc(128, 128, 128, (i / 16) * Math.PI * 2, ((i + 1) / 16) * Math.PI * 2);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 
 function stripes(parent: THREE.Object3D, w: number, d: number, y: number, a: number, b: number): void {
   const n = Math.max(3, Math.round(w / 0.3));
@@ -327,7 +345,41 @@ export class ObstacleView {
         return g;
       });
     });
-    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings, blinks, belts, gusts, pots, barrels };
+    // spinning market stall tops: a striped round canvas roof on a pole, with a soft landable rim
+    const stripeColors: [string, string][] = [['#e0322b', '#f4efe6'], ['#2f8a4a', '#f4efe6'], ['#2a5ab0', '#ffd23f']];
+    const turntables = (d.turntables ?? []).map((t, i) => {
+      const [a, b] = stripeColors[i % stripeColors.length];
+      const g = new THREE.Group();
+      g.position.set(t.x, t.top, t.z);
+      const tex = stallStripes(a, b);
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(t.radius, t.radius, 0.3, 40), [
+        new THREE.MeshStandardMaterial({ color: 0xc8b8a0, roughness: 0.8 }),
+        new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 }),
+        new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 0.8 }),
+      ]);
+      top.position.y = -0.15;
+      top.receiveShadow = true;
+      g.add(top);
+      // scalloped canvas skirt hanging below the edge
+      for (let k = 0; k < 20; k++) {
+        const ang = (k / 20) * Math.PI * 2;
+        const flap = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.35, 0.04), mat(k % 2 ? 0xf4efe6 : parseInt(a.slice(1), 16)));
+        flap.position.set(Math.cos(ang) * (t.radius + 0.03), -0.45, Math.sin(ang) * (t.radius + 0.03));
+        flap.rotation.y = -ang + Math.PI / 2;
+        g.add(flap);
+      }
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(t.radius - 0.02, 0.025, 6, 48), new THREE.MeshStandardMaterial({ color: 0x2a6f80, emissive: PALETTE.landable, emissiveIntensity: 0.38 }));
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.y = 0.03;
+      g.add(rim);
+      // a little glowing lantern in the middle (flat, so you can walk over it)
+      block(g, [0.4, 0.04, 0.4], mat(0xffb03a, 1.6), [0, 0.03, 0]);
+      // the pole down to the street
+      block(scene, [0.3, 30, 0.3], mat(0x4a4f6e), [t.x, t.top - 15.3, t.z]);
+      scene.add(g);
+      return g;
+    });
+    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings, blinks, belts, gusts, pots, barrels, turntables };
   }
 
   /** Draw everything for this moment. Returns where flower pots just landed (for a puff of dust). */
@@ -456,6 +508,7 @@ export class ObstacleView {
         g.scale.setScalar(Math.min(1, t * 12, (1 - t) * 12));
       });
     });
+    this.v.turntables.forEach((g, i) => (g.rotation.y = -o.turntableAngle(i)));
     return landed;
   }
 }

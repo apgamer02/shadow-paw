@@ -12,6 +12,8 @@ export interface Box {
   push?: [number, number];
   /** A wet, slippery roof: Miko slides and needs time to speed up, slow down and turn. */
   slippery?: boolean;
+  /** A round platform (a spinning stall top): Miko stands on it inside this circle. */
+  round?: { cx: number; cz: number; r: number };
   /** A wall with glowing paw marks. With the Wall Run power, Miko can run along its side without falling. */
   runWall?: boolean;
 }
@@ -40,6 +42,12 @@ export interface Body {
   onWall: boolean;
   /** Seconds spent on walls since Miko last stood on something. */
   wallTime: number;
+  /** The last wall Miko ran on. Jumping to a different wall gives a fresh wall run. */
+  lastWall: Box | null;
+  /** The yarn hook Miko is swinging to (Grappling Yarn power), or null. */
+  grapple: Vec3 | null;
+  /** The hook Miko last swung from, so she does not grab it again right away. */
+  lastHook: Vec3 | null;
 }
 
 export interface MoveInput {
@@ -80,12 +88,17 @@ export const PHYS = {
   wallRunTime: 1.6,
   /** Miko sticks to a run-wall when her side is this close to it. */
   wallReach: 0.7,
+  /** Grappling Yarn: how far away Miko can throw the yarn to a hook, and how fast it pulls her. */
+  yarnRange: 7.5,
+  yarnSpeed: 13,
+  /** When Miko lets go of a hook she flies on with this upward speed. */
+  yarnFling: 8,
   /** How quickly Miko gets a grip on a slippery roof (higher = less slide). */
   slipGrip: 2.6,
 };
 
 export function makeBody(at: Vec3): Body {
-  return { x: at[0], y: at[1], z: at[2], vx: 0, vy: 0, vz: 0, onGround: false, jumpsUsed: 0, coyote: 0, jumpBuffer: 0, ground: null, bounced: false, landedSpeed: 0, onWall: false, wallTime: 0 };
+  return { x: at[0], y: at[1], z: at[2], vx: 0, vy: 0, vz: 0, onGround: false, jumpsUsed: 0, coyote: 0, jumpBuffer: 0, ground: null, bounced: false, landedSpeed: 0, onWall: false, wallTime: 0, lastWall: null, grapple: null, lastHook: null };
 }
 
 /** Is Miko right next to the side of a run-wall, at a height where she can run on it? */
@@ -104,7 +117,28 @@ export const maxJumpHeight = (): number => (PHYS.jumpSpeed * PHYS.jumpSpeed) / (
 export const jumpDistance = (): number => ((2 * PHYS.jumpSpeed) / -PHYS.gravity) * PHYS.speed;
 
 const insideXZ = (b: Box, x: number, z: number, margin: number): boolean =>
-  x > b.min[0] - margin && x < b.max[0] + margin && z > b.min[2] - margin && z < b.max[2] + margin;
+  b.round
+    ? Math.hypot(x - b.round.cx, z - b.round.cz) < b.round.r + margin
+    : x > b.min[0] - margin && x < b.max[0] + margin && z > b.min[2] - margin && z < b.max[2] + margin;
+
+/** The yarn hook Miko could swing to right now: close enough, not below her feet, and not behind her. */
+export function hookInReach(body: Body, hooks: Vec3[]): Vec3 | null {
+  let best: Vec3 | null = null;
+  let bestD = PHYS.yarnRange;
+  const moving = Math.hypot(body.vx, body.vz);
+  for (const h of hooks) {
+    if (h === body.lastHook) continue;
+    const dx = h[0] - body.x;
+    const dz = h[2] - body.z;
+    const d = Math.hypot(dx, h[1] - body.y, dz);
+    const ahead = moving < 0.5 || (dx * body.vx + dz * body.vz) / (moving * (Math.hypot(dx, dz) || 1)) > -0.2;
+    if (d < bestD && h[1] > body.y - 1 && ahead) {
+      best = h;
+      bestD = d;
+    }
+  }
+  return best;
+}
 
 function blocked(x: number, z: number, y: number, boxes: Box[]): boolean {
   return boxes.some((b) => insideXZ(b, x, z, PHYS.ledgeGrace) && y < b.max[1] - 0.05 && y + PHYS.height > b.min[1]);
@@ -113,8 +147,47 @@ function blocked(x: number, z: number, y: number, boxes: Box[]): boolean {
 /**
  * Move a body one step.
  * @param maxJumps 1 = normal jump. 2 = double jump (the power Miko wins from Brutus).
+ * @param wallRun the Wall Run power (from Squeaks)
+ * @param hooks yarn hooks Miko can swing to (pass them only when Miko has the Grappling Yarn power)
  */
-export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], maxJumps = 1, wallRun = false): void {
+export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], maxJumps = 1, wallRun = false, hooks: Vec3[] = []): void {
+  // GRAPPLING YARN: jump in the air near a glowing hook, and the yarn pulls Miko to it
+  if (!body.grapple && input.jump && !body.onGround && body.coyote <= 0 && hooks.length) {
+    const h = hookInReach(body, hooks);
+    if (h) body.grapple = h;
+  }
+  if (body.grapple) {
+    const h = body.grapple;
+    const dx = h[0] - body.x;
+    const dy = h[1] - body.y;
+    const dz = h[2] - body.z;
+    const d = Math.hypot(dx, dy, dz);
+    const stepLen = PHYS.yarnSpeed * dt;
+    if (d <= Math.max(0.6, stepLen)) {
+      // let go: fly on forward and up
+      const flat = Math.hypot(body.vx, body.vz) || 1;
+      body.vx = (body.vx / flat) * PHYS.speed;
+      body.vz = (body.vz / flat) * PHYS.speed;
+      body.vy = PHYS.yarnFling;
+      body.lastHook = h;
+      body.grapple = null;
+      body.jumpsUsed = 1;
+      body.jumpBuffer = 0;
+    } else {
+      body.vx = (dx / d) * PHYS.yarnSpeed;
+      body.vy = (dy / d) * PHYS.yarnSpeed;
+      body.vz = (dz / d) * PHYS.yarnSpeed;
+      body.x += body.vx * dt;
+      body.y += body.vy * dt;
+      body.z += body.vz * dt;
+      body.onGround = false;
+      body.ground = null;
+      body.onWall = false;
+      body.bounced = false;
+      body.landedSpeed = 0;
+      return;
+    }
+  }
   const len = Math.hypot(input.x, input.z);
   const ix = len > 1 ? input.x / len : input.x;
   const iz = len > 1 ? input.z / len : input.z;
@@ -167,12 +240,13 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
 
   // WALL RUN: in the air, running next to a run-wall, Miko runs along it instead of falling (for a short time)
   const wasOnWall = body.onWall;
-  body.onWall =
-    wallRun &&
-    !body.onGround &&
-    body.wallTime < PHYS.wallRunTime &&
-    Math.hypot(body.vx, body.vz) > 1 &&
-    touchingRunWall(body.x, body.z, body.y, boxes) !== null;
+  const wall = wallRun && !body.onGround && Math.hypot(body.vx, body.vz) > 1 ? touchingRunWall(body.x, body.z, body.y, boxes) : null;
+  // a different wall gives a fresh wall run, so Miko can leap from wall to wall
+  if (wall && wall !== body.lastWall) {
+    body.lastWall = wall;
+    body.wallTime = 0;
+  }
+  body.onWall = wall !== null && body.wallTime < PHYS.wallRunTime;
   if (body.onWall) {
     body.wallTime += dt;
     // rising slows down, then she holds her height
@@ -225,6 +299,8 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
     body.jumpsUsed = 0;
     body.wallTime = 0;
     body.onWall = false;
+    body.lastWall = null;
+    body.lastHook = null;
     body.coyote = PHYS.coyoteTime;
   } else {
     body.coyote = Math.max(0, body.coyote - dt);

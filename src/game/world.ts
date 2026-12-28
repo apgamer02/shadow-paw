@@ -324,6 +324,51 @@ function addDecor(scene: THREE.Scene, roof: Roof, rnd: () => number): void {
   }
 }
 
+/**
+ * The Night Market look: strings of glowing paper lanterns between the roofs, and striped
+ * canvas awnings along the front of each stall roof (below the roof edge, so you can't land on them).
+ */
+function addMarket(scene: THREE.Scene, mission: Mission): void {
+  const roofs = mission.roofs.filter((r) => r.kind !== 'wall' && r.kind !== 'plank');
+  const lanternColors = [0xff4a3a, 0xffb03a, 0xff6fb0, 0xffe066];
+  const awning = [
+    [0xe0322b, 0xf4efe6],
+    [0x2f8a4a, 0xf4efe6],
+    [0x2a5ab0, 0xffd23f],
+    [0x8a3ab0, 0xf4efe6],
+  ];
+  roofs.forEach((r, i) => {
+    // striped awning on the front face, sticking out a little and sloping down
+    const [a, b] = awning[i % awning.length];
+    const n = Math.max(4, Math.round(r.w / 0.5));
+    for (let k = 0; k < n; k++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(r.w / n, 0.06, 0.9), mat(k % 2 ? a : b, 0.15));
+      m.position.set(r.x - r.w / 2 + (k + 0.5) * (r.w / n), r.top - 0.55, r.z + r.d / 2 + 0.42);
+      m.rotation.x = 0.45;
+      m.userData.static = true;
+      scene.add(m);
+    }
+    // a string of lanterns from this roof's far corner to the next roof's near corner
+    const next = roofs[i + 1];
+    if (!next) return;
+    const side = i % 2 ? 1 : -1;
+    const from = new THREE.Vector3(r.x + side * (r.w / 2 - 0.15), r.top + 3.2, r.z - r.d / 2 + 0.15);
+    const to = new THREE.Vector3(next.x + side * (next.w / 2 - 0.15), next.top + 3.2, next.z + next.d / 2 - 0.15);
+    for (const p of [from, to]) sblock(scene, [0.06, 3.2, 0.06], mat(0x6b5a4a), [p.x, p.y - 1.6, p.z], false);
+    const count = Math.max(4, Math.round(from.distanceTo(to) / 1.1));
+    for (let k = 1; k < count; k++) {
+      const t = k / count;
+      const p = from.clone().lerp(to, t);
+      p.y -= Math.sin(Math.PI * t) * 0.9;
+      const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), mat(lanternColors[(i + k) % lanternColors.length], 2.2));
+      lantern.scale.y = 1.3;
+      lantern.position.copy(p);
+      lantern.userData.static = true;
+      scene.add(lantern);
+    }
+  });
+}
+
 /** True if a background building at (x, z) with this size would look like a roof Miko could jump to. */
 function looksReachable(mission: Mission, x: number, z: number, w: number, d: number, top: number): boolean {
   return mission.roofs.some((r) => {
@@ -474,6 +519,8 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
     // the top of a tall tower gets a soft landable edge, just above the top band
     if (n > 1) addLandableEdges(scene, { x: c.x, z: c.z, w: c.size + 0.03, d: c.size + 0.03, top: base + total + 0.07 }, edgeMat);
   }
+
+  if (mission.setting === 'market') addMarket(scene, mission);
 
   batchStatic(scene);
 
