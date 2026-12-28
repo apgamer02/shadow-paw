@@ -65,7 +65,9 @@ export type RouteStep =
     }
   | { ride: number }
   /** stand still until a neon tile just lit up, a wind gust just stopped, a cheese press just went up, or a pulley lantern is right in front */
-  | { wait: 'blink' | 'gust' | 'press' | 'hook'; index: number }
+  | { wait: 'blink' | 'gust' | 'press' | 'hook' | 'firework'; index: number }
+  /** jump onto a floating lantern of column N as it comes up, and ride it until Miko is this high */
+  | { lantern: number; until: number }
   | { defeatBoss: true };
 
 export interface Mission extends ObstacleData {
@@ -97,6 +99,8 @@ export interface Mission extends ObstacleData {
   setting?: 'rooftops' | 'market';
   /** Glowing yarn hooks. With the Grappling Yarn power, jump near one and press jump again to swing to it. */
   hooks?: Vec3[];
+  /** Where Shade stands watching (a story moment at the end of a chapter). */
+  shade?: Vec3;
   /** Wooden crates on the boss roof. Miko can stand on them; Brutus crashes into them. Tall stacks are Squeaks's perches. */
   crates?: Crate[];
 }

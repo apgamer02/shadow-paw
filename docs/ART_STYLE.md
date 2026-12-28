@@ -24,6 +24,9 @@ Chosen by the owner on 2026-12-27 ("Blocky + night glow"), upgraded the same day
 - **Glide Cape:** Miko's red cape with a silver paw, folded on her back, spread wide while gliding.
 - **Cheese presses** are grey steel blocks with yellow edges in a tall frame; the square under them glows when they shake.
   **Warm air** is a soft orange glow column with rings floating up from a soup pot.
+- **Lantern Festival:** floating paper lanterns are red, orange and pink boxes with gold rims and a tassel. Zip lines are
+  silver wires with little neon paper flags and green glowing signs on the poles. Fireworks are a pink rocket with a
+  sparkly trail, then a burst of neon sparks. **Shade** is a very dark cat with a purple mask, seen only from far away.
 - **The Night Market** (`setting: 'market'`): striped canvas awnings on the stall fronts, strings of glowing paper lanterns
   between roofs, and round spinning stall tops with striped canvas. Yarn hooks are glowing pink rings.
 - **No two surfaces at exactly the same height** (that makes them flicker). Leave a small gap.

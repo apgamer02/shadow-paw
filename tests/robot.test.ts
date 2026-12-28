@@ -104,7 +104,7 @@ describe('Glide Cape', () => {
     let t = 0;
     let f = 0;
     while (!b.onGround && t < 20) {
-      step(b, { x: 0, z: -1, jump: f % 40 === 0 && f < 120 }, DT, floor, 2, false, [], glide);
+      step(b, { x: 0, z: -1, jump: f % 40 === 0 && f < 80 }, DT, floor, 2, false, [], glide);
       f++;
       t += DT;
     }
@@ -133,6 +133,15 @@ describe('Glide Cape', () => {
     expect(b.gliding).toBe(true);
     for (let i = 0; i < 400 && !b.onGround; i++) step(b, { x: 0, z: 0, jump: false }, DT, floor, 2, false, [], true);
     expect(b.onGround).toBe(true);
+    expect(b.gliding).toBe(false);
+  });
+
+  it('a jump press while gliding closes the cape, so Miko drops onto a roof', () => {
+    const b = makeBody([0, 8, 0]);
+    b.jumpsUsed = 2;
+    step(b, { x: 0, z: -1, jump: true }, DT, floor, 2, false, [], true);
+    expect(b.gliding).toBe(true);
+    step(b, { x: 0, z: -1, jump: true }, DT, floor, 2, false, [], true);
     expect(b.gliding).toBe(false);
   });
 

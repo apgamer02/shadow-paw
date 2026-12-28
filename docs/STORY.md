@@ -115,6 +115,14 @@ The owner does not want Mario-style "jump on the head" boss fights. Bosses are f
   Warm air rising from food stalls lifts her up while the cape is open. The last part of the mission has gaps too wide
   for a double jump and one too wide even for gliding without the warm air.
 
+## Chapter 2, Mission 3: the Lantern Festival (built 2026-12-28, the end of Chapter 2)
+- **Place:** the festival over the canal. No boss: a race across the water using every Chapter 2 power.
+- **New:** floating paper lanterns that rise out of the canal (ride one up, hop off before it drifts away),
+  zip lines (jump to grab the wire and slide down; jump to let go), and fireworks that whoosh up and pop
+  (don't glide or slide through a burst). Press jump while gliding to close the cape and drop onto a roof.
+- **Story:** Big Cheese let slip that a masked cat paid him. At the end a masked cat watches Miko from a far roof by the
+  harbour, then vanishes: Shade, heading for Chapter 3.
+
 ## Rat Gang lookouts (owner decision 2026-12-27)
 The player can either escape them or get rid of them:
 - **Escape:** sneak past while a lookout walks away.

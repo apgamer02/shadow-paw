@@ -25,6 +25,8 @@ describe('robot playthrough', () => {
       let barrelHits = 0;
       let potHits = 0;
       let pressHits = 0;
+      let fireworkHits = 0;
+      let zips = 0;
       let glides = 0;
       let swings = 0;
       const wallsUsed = new Set<unknown>();
@@ -35,6 +37,7 @@ describe('robot playthrough', () => {
         if (ev.includes('barrel')) barrelHits++;
         if (ev.includes('pot')) potHits++;
         if (ev.includes('press')) pressHits++;
+        if (ev.includes('firework')) fireworkHits++;
         // a conveyor belt or the wind pushes Miko: lean against it, so she still goes where she wants
         const floor = body.onGround ? body.ground : null;
         const px = (floor?.push?.[0] ?? 0) + (obs.wind?.[0] ?? 0);
@@ -48,7 +51,9 @@ describe('robot playthrough', () => {
         }
         const hadHook = body.grapple;
         const wasGliding = body.gliding;
-        step(body, { x, z, jump, wind: obs.wind, lift: obs.lift }, DT, [...statics, ...obs.boxes()], maxJumps, wallRun, hooks, glide);
+        const hadZip = body.zip;
+        step(body, { x, z, jump, wind: obs.wind, lift: obs.lift }, DT, [...statics, ...obs.boxes()], maxJumps, wallRun, hooks, glide, m.ziplines ?? []);
+        if (body.zip && !hadZip) zips++;
         if (body.grapple && !hadHook) swings++;
         if (body.gliding && !wasGliding) glides++;
         if (body.onWall) wallsUsed.add(body.lastWall);
@@ -134,12 +139,33 @@ describe('robot playthrough', () => {
           } else if (s.wait === 'press') {
             while (obs.pressHeight(s.index) === PRESS_UP && f++ < 120 * 20) tick(0, 0, false);
             while (obs.pressHeight(s.index) < PRESS_UP && f++ < 120 * 20) tick(0, 0, false);
+          } else if (s.wait === 'firework') {
+            while (obs.fireworkState(s.index) !== 1 && f++ < 120 * 20) tick(0, 0, false);
+            while (obs.fireworkState(s.index) === 1 && f++ < 120 * 20) tick(0, 0, false);
           } else if (s.wait === 'hook') {
             while (Math.abs(obs.hookPoints[s.index][0] - body.x) > 0.6 && f++ < 120 * 20) tick(0, 0, false);
           } else {
             while (obs.gustState(s.index) !== 1 && f++ < 120 * 20) tick(0, 0, false);
             while (obs.gustState(s.index) === 1 && f++ < 120 * 20) tick(0, 0, false);
           }
+          continue;
+        }
+        if ('lantern' in s) {
+          // wait for a lantern coming up just below Miko's feet, jump onto it, and ride it up
+          const col = m.lanterns![s.lantern];
+          let f = 0;
+          const coming = () => obs.lanternHeights(s.lantern).findIndex((y) => y > body.y - 1.3 && y < body.y - 0.8);
+          while (coming() < 0 && f++ < 120 * 20) tick(0, 0, false);
+          const boxes = obs.lanternBoxes[s.lantern];
+          let jumped = false;
+          for (f = 0; !boxes.includes(body.ground!) && f < 120 * 4; f++) {
+            const dx = col.x - body.x;
+            const dz = col.z - body.z;
+            const len = Math.hypot(dx, dz) || 1;
+            tick(len > 0.2 ? dx / len : 0, len > 0.2 ? dz / len : 0, !jumped && body.onGround && (jumped = true));
+          }
+          expect(boxes.includes(body.ground!), `could not jump onto the floating lantern; Miko at ${body.y.toFixed(2)}`).toBe(true);
+          for (f = 0; body.y < s.until && f < 120 * 20; f++) tick(0, 0, false);
           continue;
         }
         if ('ride' in s) {
@@ -171,6 +197,8 @@ describe('robot playthrough', () => {
       // every yarn hook gets used, and every paw-mark wall gets run on
       expect(swings, 'swings on yarn hooks').toBe(allHooks.length);
       expect(pressHits, 'the robot should be able to time the cheese presses').toBe(0);
+      expect(fireworkHits, 'the robot should be able to steer around the fireworks').toBe(0);
+      expect(zips, 'zip lines ridden').toBe((m.ziplines ?? []).length);
       if (m.boss?.reward === 'glideCape') expect(glides, 'glides after winning the Glide Cape').toBeGreaterThanOrEqual(4);
       const walls = m.roofs.filter((r) => r.kind === 'wall').length;
       if (m.boss?.kind !== 'twins') expect(wallsUsed.size, 'walls run on').toBe(walls);

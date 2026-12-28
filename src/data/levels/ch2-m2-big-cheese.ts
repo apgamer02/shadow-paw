@@ -29,7 +29,7 @@ export const ch2BigCheese: Mission = {
     { at: [0, -22.4], radius: 1.4, text: '🏮 That lantern hook slides on a line. Jump when it comes close, then press jump to swing!' },
     { at: [0, -38.4], radius: 2, text: '🤖 The Big Cheese robot! JUMP over the shockwave rings. When it overheats and steams, its gears pop out: jump near it and press jump to yank one!' },
     { at: [0, -55.2], radius: 1.6, text: 'Those roofs are much too high. Stop the robot to win the scroll it guards!' },
-    { at: [0, -65.5], radius: 1.4, text: '🦇 A very long gap! Jump, double jump, then press jump ONE more time to open your cape and glide.' },
+    { at: [0, -65.5], radius: 1.4, text: '🦇 A very long gap! Jump, double jump, then press jump ONE more time to open your cape and glide. Press jump again to close it and drop.' },
     { at: [0, -87], radius: 1.4, text: '♨ The gap is too wide even for gliding. Open your cape over the warm air in the middle and let it lift you up!' },
     { at: [0, -110], radius: 1.4, text: '🐱 The kitten is across one last long glide!' },
   ],

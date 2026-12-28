@@ -16,7 +16,10 @@
 //  - Cheese presses: heavy blocks in a cheese factory that slam down. They shake before they drop.
 //  - Pulley lanterns: yarn hooks that slide back and forth on a line. Time your swing.
 //  - Warm-air vents: hot air rising from food stalls. Open the Glide Cape over one and it lifts Miko up.
-import type { Body, Box, Vec3 } from './physics';
+//  - Floating lanterns: big paper lanterns drifting up from the canal. Ride one up, hop off before it floats away.
+//  - Fireworks: rockets whoosh up and pop in the sky. Don't glide through a burst.
+//  - Zip lines: festival wires from a high roof down to a low one. Jump up to grab one and slide down.
+import type { Body, Box, Vec3, ZipLine } from './physics';
 import { PHYS } from './physics';
 
 export interface Mover {
@@ -200,7 +203,32 @@ export interface Updraft {
   lift: number;
 }
 
+export interface LanternColumn {
+  x: number;
+  z: number;
+  size: number;
+  /** Lanterns float up from this height to this height, then drift away and new ones come from below. */
+  from: number;
+  to: number;
+  /** Seconds for one lantern to float all the way up. */
+  period: number;
+  count: number;
+}
+
+export interface Firework {
+  /** Where it pops in the sky. */
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  period: number;
+  offset: number;
+}
+
 export interface ObstacleData {
+  lanterns?: LanternColumn[];
+  fireworks?: Firework[];
+  ziplines?: ZipLine[];
   presses?: Press[];
   slideHooks?: SlideHook[];
   updrafts?: Updraft[];
@@ -220,7 +248,11 @@ export interface ObstacleData {
   searchlights?: Searchlight[];
 }
 
-export type ObstacleEvent = 'fan' | 'spotted' | 'steam' | 'laser' | 'swing' | 'pot' | 'barrel' | 'press';
+export type ObstacleEvent = 'fan' | 'spotted' | 'steam' | 'laser' | 'swing' | 'pot' | 'barrel' | 'press' | 'firework';
+
+/** A rocket flies up for this long (its sparkly trail is the warning), then the burst lasts FIREWORK_BURST. */
+export const FIREWORK_RISE = 0.9;
+export const FIREWORK_BURST = 0.6;
 
 /** A cheese press waits this high above the roof (its bottom), well over Miko's head. */
 export const PRESS_UP = 2.6;
@@ -300,6 +332,8 @@ export class Obstacles {
   readonly blinkBoxes: Box[];
   readonly beltBoxes: Box[];
   readonly turntableBoxes: Box[];
+  /** One box per floating lantern (column by column). */
+  readonly lanternBoxes: Box[][];
   /** Where each pulley lantern hook is right now. The same arrays move, so they can be passed to step() as hooks. */
   readonly hookPoints: Vec3[];
   /** Warm air lifting Miko right now (only works with her cape open). Pass it to step(). */
@@ -313,6 +347,7 @@ export class Obstacles {
     this.beltBoxes = (data.belts ?? []).map((b) => ({ min: [b.x - b.w / 2, b.top - 0.3, b.z - b.d / 2], max: [b.x + b.w / 2, b.top, b.z + b.d / 2], push: b.push }));
     this.potPhase = (data.pots ?? []).map(() => 0);
     this.hookPoints = (data.slideHooks ?? []).map((h) => [...h.from] as Vec3);
+    this.lanternBoxes = (data.lanterns ?? []).map((c) => Array.from({ length: c.count }, () => ({ min: [0, 0, 0], max: [0, 0, 0] }) as Box));
     this.lift = undefined;
     this.turntableBoxes = (data.turntables ?? []).map((t) => ({
       min: [t.x - t.radius, t.top - 0.4, t.z - t.radius],
@@ -341,6 +376,22 @@ export class Obstacles {
   moverCenter(i: number): Vec3 {
     const m = this.data.movers![i];
     return lerp3(m.from, m.to, moverPhase(this.time, m.period));
+  }
+
+  /** Height of the top of each floating lantern in column i. */
+  lanternHeights(i: number): number[] {
+    const c = this.data.lanterns![i];
+    return Array.from({ length: c.count }, (_, k) => c.from + cyclePhase(this.time, c.period, (k * c.period) / c.count) * (c.to - c.from));
+  }
+
+  /** 0 = quiet, 0..1 = the rocket is flying up (warning), 1 = BURST. */
+  fireworkState(i: number): number {
+    const f = this.data.fireworks![i];
+    const t = cyclePhase(this.time, f.period, f.offset) * f.period;
+    const burstAt = f.period - FIREWORK_BURST;
+    if (t >= burstAt) return 1;
+    if (t >= burstAt - FIREWORK_RISE) return ((t - (burstAt - FIREWORK_RISE)) / FIREWORK_RISE) * 0.99;
+    return 0;
   }
 
   /** Height of the bottom of cheese press i above its roof. PRESS_UP when up, 0 when slammed down. */
@@ -459,6 +510,7 @@ export class Obstacles {
       const y = c.gone > 0 ? -100 : c.data.top - c.drop;
       topBox([c.data.x, y, c.data.z], [c.data.size, 0.35, c.data.size], c.box);
     }
+    (this.data.lanterns ?? []).forEach((c, i) => this.lanternHeights(i).forEach((y, k) => topBox([c.x, y, c.z], [c.size, 0.5, c.size], this.lanternBoxes[i][k])));
     (this.data.slideHooks ?? []).forEach((h, i) => {
       const k = moverPhase(this.time, h.period);
       for (let a = 0; a < 3; a++) this.hookPoints[i][a] = h.from[a] + (h.to[a] - h.from[a]) * k;
@@ -468,7 +520,7 @@ export class Obstacles {
 
   /** Every solid box that moves or changes. Add these to the buildings when moving Miko. */
   boxes(): Box[] {
-    return [...this.moverBoxes, ...this.bouncerBoxes, ...this.crumbles.map((c) => c.box), ...this.blinkBoxes, ...this.beltBoxes, ...this.turntableBoxes];
+    return [...this.moverBoxes, ...this.bouncerBoxes, ...this.crumbles.map((c) => c.box), ...this.blinkBoxes, ...this.beltBoxes, ...this.turntableBoxes, ...this.lanternBoxes.flat()];
   }
 
   /**
@@ -478,6 +530,7 @@ export class Obstacles {
   update(dt: number, body: Body): ObstacleEvent[] {
     const events: ObstacleEvent[] = [];
     const before = this.moverBoxes.map((b) => [b.max[0], b.max[1], b.max[2]]);
+    const lanternBefore = this.lanternBoxes.map((col) => col.map((b) => b.max[1]));
     this.time += dt;
 
     for (const c of this.crumbles) {
@@ -504,6 +557,24 @@ export class Obstacles {
         body.y += b.max[1] - before[i][1];
         body.z += b.max[2] - before[i][2];
       }
+    });
+
+    // a floating lantern carries Miko up (when it drifts away at the top, she drops off)
+    this.lanternBoxes.forEach((col, i) =>
+      col.forEach((b, k) => {
+        if (body.ground !== b) return;
+        const dy = b.max[1] - lanternBefore[i][k];
+        if (dy > 0) body.y += dy;
+        else {
+          body.ground = null;
+          body.onGround = false;
+        }
+      }),
+    );
+
+    // fireworks: a burst knocks Miko out of the sky
+    (this.data.fireworks ?? []).forEach((f, i) => {
+      if (this.fireworkState(i) === 1 && Math.hypot(body.x - f.x, body.y + 0.8 - f.y, body.z - f.z) < f.radius) events.push('firework');
     });
 
     // spinning stall tops carry Miko around their middle
