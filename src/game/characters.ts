@@ -610,3 +610,154 @@ export function makeAcorn(): THREE.Group {
   g.add(stem);
   return g;
 }
+
+export interface TwinModel {
+  root: THREE.Group;
+  body: THREE.Group;
+  head: THREE.Group;
+  /** Both arms: raised to push a wheel, waving when cornered. */
+  arms: THREE.Group[];
+  coat: THREE.MeshPhysicalMaterial;
+  scared: THREE.Object3D[];
+  sly: THREE.Object3D[];
+  tail: THREE.Object3D;
+  /** A slice of cheese they hold out once they give up (to share). */
+  slice: THREE.Object3D;
+}
+
+/**
+ * Cheddar and Brie, the Cheese Twins: chubby market rats with a cheese-wedge hat and an apron.
+ * Cheddar wears orange, Brie wears cream. Same shape, so you can tell they are twins.
+ */
+export function makeCheeseTwin(kind: 'cheddar' | 'brie'): TwinModel {
+  const cheddar = kind === 'cheddar';
+  const root = new THREE.Group();
+  const bodyG = new THREE.Group();
+  root.add(bodyG);
+  const coat = new THREE.MeshPhysicalMaterial({ color: cheddar ? 0x8a6f5a : 0x9a9088, roughness: 0.85, sheen: 1, sheenColor: 0xe8d8c0, sheenRoughness: 0.45, emissive: 0xffffff, emissiveIntensity: 0 });
+  const pink = plain(0xe89aa8, 0, 0.5);
+  const dark = plain(0x14110e, 0, 0.4);
+  const cheese = plain(cheddar ? 0xffa21f : 0xfff0c0, 0.25, 0.5);
+  const apron = new THREE.MeshPhysicalMaterial({ color: cheddar ? 0xe8731c : 0xf4ecd8, roughness: 0.7, sheen: 1, sheenColor: 0xffffff });
+  // round chubby body
+  ball(bodyG, coat, [0, 0.6, 0], [0.3, 0.34, 0.28]);
+  ball(bodyG, apron, [0, 0.55, 0.12], [0.24, 0.27, 0.18]);
+  ball(bodyG, plain(0xffffff, 0, 0.5), [0, 0.62, 0.29], [0.06, 0.05, 0.02], [0, 0, 0], true);
+  const head = new THREE.Group();
+  head.position.set(0, 1.0, 0.05);
+  bodyG.add(head);
+  ball(head, coat, [0, 0, 0], [0.2, 0.18, 0.2]);
+  const snout = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 18), coat);
+  snout.rotation.x = Math.PI / 2;
+  snout.position.set(0, -0.05, 0.24);
+  snout.castShadow = true;
+  head.add(snout);
+  ball(head, pink, [0, -0.05, 0.39], [0.04, 0.035, 0.035], [0, 0, 0], true);
+  const scared: THREE.Object3D[] = [];
+  const sly: THREE.Object3D[] = [];
+  for (const side of [-1, 1]) {
+    const ear = ball(head, pink, [side * 0.17, 0.14, -0.02], [0.1, 0.1, 0.03], [0, 0, side * -0.4]);
+    ear.castShadow = true;
+    sly.push(ball(head, plain(0xffd23a, 1.2, 0.2), [side * 0.085, 0.04, 0.16], [0.045, 0.026, 0.03], [0, side * 0.3, side * -0.25], true));
+    const w = new THREE.Group();
+    w.position.set(side * 0.085, 0.05, 0.16);
+    ball(w, plain(0xffffff, 0, 0.2), [0, 0, 0], [0.06, 0.07, 0.04], [0, 0, 0], true);
+    ball(w, dark, [0, 0, 0.03], [0.022, 0.026, 0.015], [0, 0, 0], true);
+    w.visible = false;
+    head.add(w);
+    scared.push(w);
+    for (const dy of [0, -0.03]) {
+      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.002, 0.3, 4), plain(0xe8e0d0));
+      wh.position.set(side * 0.12, -0.05 + dy, 0.32);
+      wh.rotation.set(0, side * 0.5, Math.PI / 2 + side * 0.1);
+      head.add(wh);
+    }
+  }
+  // cheese-wedge hat with holes
+  const wedge = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.16, 3, 1), cheese);
+  wedge.position.set(0, 0.2, -0.02);
+  wedge.rotation.y = Math.PI / 6;
+  wedge.castShadow = true;
+  head.add(wedge);
+  for (const [x, z] of [[0.08, 0.06], [-0.07, -0.05], [0.02, -0.12]]) ball(head, plain(cheddar ? 0xc8700a : 0xd8c890), [x, 0.285, z], [0.035, 0.012, 0.035], [0, 0, 0], true);
+  // arms
+  const arms: THREE.Group[] = [];
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.27, 0.78, 0.04);
+    arm.rotation.set(-0.4, 0, side * -0.3);
+    capsule(arm, coat, 0.05, 0.18, [0, -0.13, 0]);
+    ball(arm, pink, [0, -0.28, 0], [0.05, 0.05, 0.05], [0, 0, 0], true);
+    bodyG.add(arm);
+    arms.push(arm);
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.13, 0.3, 0);
+    capsule(leg, coat, 0.07, 0.12, [0, -0.13, 0]);
+    ball(leg, pink, [0, -0.28, 0.06], [0.07, 0.035, 0.12]);
+    bodyG.add(leg);
+  }
+  // a slice of cheese to share (only shown once they give up)
+  const slice = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 3, 1), cheese);
+  slice.position.set(0, -0.32, 0.06);
+  slice.rotation.x = Math.PI / 2;
+  slice.visible = false;
+  arms[1].add(slice);
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.4, -0.25);
+  tube(tail, pink, [[0, 0, 0], [0, -0.1, -0.25], [0.15, 0, -0.5], [0.05, 0.25, -0.6]], 0.022);
+  bodyG.add(tail);
+  root.scale.setScalar(1.55);
+  return { root, body: bodyG, head, arms, coat, scared, sly, tail, slice };
+}
+
+/** A giant wheel of cheese that rolls on its edge. */
+export function makeCheeseWheel(radius: number): THREE.Group {
+  const g = new THREE.Group();
+  const spin = new THREE.Group();
+  spin.name = 'spin';
+  spin.position.y = radius;
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, radius * 0.8, 24), plain(0xffc93c, 0.3, 0.55));
+  body.rotation.z = Math.PI / 2;
+  body.castShadow = true;
+  spin.add(body);
+  for (const x of [-1, 1]) {
+    const rind = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.92, radius * 0.08, 8, 24), plain(0xe8861c, 0, 0.6));
+    rind.rotation.y = Math.PI / 2;
+    rind.position.x = x * radius * 0.4;
+    spin.add(rind);
+  }
+  // holes, so you can see it roll
+  for (const [y, z] of [[0.4, 0.2], [-0.3, 0.35], [0.1, -0.45], [-0.45, -0.2]]) ball(spin, plain(0xd89a20), [radius * 0.41, y * radius, z * radius], [0.02, 0.1 * radius, 0.1 * radius], [0, 0, 0], true);
+  g.add(spin);
+  return g;
+}
+
+/** A stinky blue cheese ball (it is only smelly, not dangerous). */
+export function makeStinkyCheese(): THREE.Group {
+  const g = new THREE.Group();
+  ball(g, plain(0xbfe6a0, 0.5, 0.6), [0, 0, 0], [0.22, 0.2, 0.22]);
+  for (const [x, y, z] of [[0.1, 0.08, 0.15], [-0.12, -0.05, 0.14], [0.05, -0.1, -0.16]]) ball(g, plain(0x4a7ab0, 0.3), [x, y, z], [0.05, 0.05, 0.05], [0, 0, 0], true);
+  // wavy stink lines
+  for (let k = 0; k < 3; k++) {
+    const line = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 4, 10, Math.PI), plain(0x9adf5a, 1.2));
+    line.position.set((k - 1) * 0.12, 0.32 + k * 0.05, 0);
+    line.rotation.z = Math.PI / 2;
+    g.add(line);
+  }
+  return g;
+}
+
+/** A glowing yarn hook: a ring on a little lantern, hanging in the air. */
+export function makeYarnHook(): THREE.Group {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 10, 28), plain(0xff7ad8, 2.2, 0.3));
+  ring.name = 'ring';
+  g.add(ring);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), plain(0xffd0f0, 2.5, 0.3));
+  lamp.position.y = 0.55;
+  g.add(lamp);
+  const line = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 3, 6), plain(0x9aa3c0));
+  line.position.y = 2.1;
+  g.add(line);
+  return g;
+}

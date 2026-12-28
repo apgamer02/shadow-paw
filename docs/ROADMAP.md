@@ -23,7 +23,9 @@ Work top to bottom. Each line is about one pull request. Every pull request auto
 - [ ] Sound effects and music made in code or with free-to-use (CC0) sounds bundled in the repo.
 
 ## Later
-- [ ] Chapters 2 to 5 from `docs/STORY.md`, two bosses each, following the power chain.
+- [x] Chapter 2, Mission 1: the Night Market and the Cheese Twins. Wins Grappling Yarn.
+- [ ] **Next up:** Chapter 2, Mission 2: Big Cheese in his cheese robot (Grappling Yarn pulls out its gears). Wins Glide Cape.
+- [ ] Chapters 3 to 5 from `docs/STORY.md`, two bosses each, following the power chain.
 - [ ] Belts, skill paths (Shadow, Wind, Heart), gadget workshop, Friends book, Cat-alog photos, attic hideout.
 - [ ] Free play mode: explore the whole city.
 - [ ] Graphics quality setting (Low for older phones).

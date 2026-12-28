@@ -127,7 +127,7 @@ describe('slippery roofs', () => {
 });
 
 describe('every level brings something new', () => {
-  const kinds = ['blinks', 'belts', 'gusts', 'pots', 'barrels'] as const;
+  const kinds = ['blinks', 'belts', 'gusts', 'pots', 'barrels', 'turntables', 'hooks'] as const;
   it('later levels use obstacle kinds the earlier levels did not have', () => {
     const seen = new Set<string>();
     MISSIONS.forEach((m, i) => {
