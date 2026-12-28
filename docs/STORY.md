@@ -123,6 +123,17 @@ The owner does not want Mario-style "jump on the head" boss fights. Bosses are f
 - **Story:** Big Cheese let slip that a masked cat paid him. At the end a masked cat watches Miko from a far roof by the
   harbour, then vanishes: Shade, heading for Chapter 3.
 
+## Chapter 3, Mission 1: Captain Gull (built 2026-12-28)
+- **Place:** the Harbour at night: wooden piers on posts, dark shiny water, moored boats. Falling in the water sends
+  Miko back (cats can't swim). Bobbing buoys to hop across, and a harbour crane that swings a platform around.
+- **Captain Gull,** the proudest seagull on the docks, with a little captain's hat, flies a loop over the fish-market
+  pier, right over the tops of the warm-air chimneys. He drops smelly fish (red rings) on Miko when she is on the pier.
+  To catch him, Miko rides a chimney's warm air up with her Glide Cape and waits at the top: when he flies through
+  her, she TAGS him and he is dizzy. Half his tags gone = FURIOUS (faster, two fish at a time).
+  Out of tags, he lands, laughs, and gives back the scroll. He will join the Friends book.
+- **Splash Dash:** keep running and Miko runs on top of the water; stop and she sinks. The way on is a tunnel under an
+  old warehouse, just above the waves: too low to walk into, too tall to fly over.
+
 ## Rat Gang lookouts (owner decision 2026-12-27)
 The player can either escape them or get rid of them:
 - **Escape:** sneak past while a lookout walks away.

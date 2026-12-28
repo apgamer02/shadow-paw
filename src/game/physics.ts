@@ -112,6 +112,8 @@ export const PHYS = {
   zipReach: 0.75,
   /** Miko's paws are this high above her feet when she hangs from a wire. */
   zipHang: 1.6,
+  /** Splash Dash: Miko runs on water while she moves at least this fast. Slower, and she sinks. */
+  splashMin: 4.5,
   /** How quickly Miko gets a grip on a slippery roof (higher = less slide). */
   slipGrip: 2.6,
 };
@@ -170,8 +172,20 @@ function blocked(x: number, z: number, y: number, boxes: Box[]): boolean {
  * @param hooks yarn hooks Miko can swing to (pass them only when Miko has the Grappling Yarn power)
  * @param glide the Glide Cape power (from Big Cheese): press jump in the air when no jumps are left to open the cape
  * @param lines zip lines (anyone can ride them: no power needed)
+ * @param water the harbour water, if any. With the Splash Dash power Miko runs on it while she is fast enough.
  */
-export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], maxJumps = 1, wallRun = false, hooks: Vec3[] = [], glide = false, lines: ZipLine[] = []): void {
+export function step(
+  body: Body,
+  input: MoveInput,
+  dt: number,
+  boxes: Box[],
+  maxJumps = 1,
+  wallRun = false,
+  hooks: Vec3[] = [],
+  glide = false,
+  lines: ZipLine[] = [],
+  water: WaterRule | null = null,
+): void {
   // ZIP LINE: in the air, paws close to a wire? Grab it and slide down
   if (!body.zip && !body.onGround && !body.grapple) {
     lines.forEach((l, i) => {
@@ -365,6 +379,14 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
       }
     }
   }
+  // SPLASH DASH: running fast over water? Miko runs on top of it
+  if (!landed && water?.run && body.vy <= 0 && Math.hypot(body.vx, body.vz) >= PHYS.splashMin && body.y >= water.y - 0.05 && ny <= water.y) {
+    WATER_GROUND.max[1] = water.y;
+    ny = water.y;
+    body.vy = 0;
+    landed = true;
+    support = WATER_GROUND;
+  }
   if (support?.bounce) {
     body.vy = support.bounce;
     body.jumpsUsed = 1;
@@ -401,6 +423,15 @@ export function zipParam(l: ZipLine, x: number, y: number, z: number): number {
 
 export function zipPoint(l: ZipLine, t: number): Vec3 {
   return [l[0][0] + (l[1][0] - l[0][0]) * t, l[0][1] + (l[1][1] - l[0][1]) * t, l[0][2] + (l[1][2] - l[0][2]) * t];
+}
+
+/** The water surface Miko stands on while she runs on water (Splash Dash). Its height is set every step. */
+export const WATER_GROUND: Box = { min: [-1e5, -1e5, -1e5], max: [1e5, 0, 1e5] };
+
+/** Water in a mission: its surface height, and whether Miko can run on it (the Splash Dash power). */
+export interface WaterRule {
+  y: number;
+  run: boolean;
 }
 
 /** Height of the highest roof under a point, or null if there is only the street far below. */

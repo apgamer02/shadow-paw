@@ -18,9 +18,11 @@ export interface Roof {
    * 'plank' is a narrow wooden board between roofs, not a building.
    * 'wall' is a tall, thin brick wall with glowing paw marks: with the Wall Run power Miko runs along its side.
    */
-  kind?: 'building' | 'plank' | 'wall';
+  kind?: 'building' | 'plank' | 'wall' | 'dock';
   /** A wet, shiny roof where Miko slides. */
   slippery?: boolean;
+  /** A building that does not reach the ground: its bottom is at this height (a low bridge or tunnel over the water). */
+  bottom?: number;
 }
 
 export interface Guard {
@@ -68,6 +70,8 @@ export type RouteStep =
   | { wait: 'blink' | 'gust' | 'press' | 'hook' | 'firework'; index: number }
   /** jump onto a floating lantern of column N as it comes up, and ride it until Miko is this high */
   | { lantern: number; until: number }
+  /** wait for crane N's platform to swing close to (x, z), hop on, and ride it until it is near the second point */
+  | { crane: number; at: [number, number]; until: [number, number] }
   | { defeatBoss: true };
 
 export interface Mission extends ObstacleData {
@@ -96,7 +100,9 @@ export interface Mission extends ObstacleData {
   startPowers?: Power[];
   boss?: BossData;
   /** Market look: paper lanterns and striped stall roofs instead of plain rooftops. */
-  setting?: 'rooftops' | 'market';
+  setting?: 'rooftops' | 'market' | 'harbour';
+  /** Harbour water at this height. Falling in sends Miko back, unless she can run on it (Splash Dash). */
+  water?: { y: number };
   /** Glowing yarn hooks. With the Grappling Yarn power, jump near one and press jump again to swing to it. */
   hooks?: Vec3[];
   /** Where Shade stands watching (a story moment at the end of a chapter). */
@@ -107,7 +113,7 @@ export interface Mission extends ObstacleData {
 
 /** Every roof is a solid building from its top down to deep below the street. */
 export const roofToBox = (r: Roof): Box => ({
-  min: [r.x - r.w / 2, r.kind === 'plank' ? r.top - 0.2 : -40, r.z - r.d / 2],
+  min: [r.x - r.w / 2, r.kind === 'plank' ? r.top - 0.2 : (r.bottom ?? -40), r.z - r.d / 2],
   max: [r.x + r.w / 2, r.top, r.z + r.d / 2],
   ...(r.kind === 'wall' ? { runWall: true } : {}),
   ...(r.slippery ? { slippery: true } : {}),

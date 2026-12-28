@@ -4,7 +4,7 @@ import { missionBoxes, roofProps, roofUnder } from '../src/data/levels/types';
 import { makeBody, step } from '../src/game/physics';
 import { DIFFICULTY } from '../src/game/difficulty';
 import { collectCoin, hitLookout, lookoutContact, loseHeart, patrol, startMission, tick, win } from '../src/game/mission-state';
-import { maxJumpHeight } from '../src/game/physics';
+import { maxJumpHeight, PHYS } from '../src/game/physics';
 import { loadProgress, saveResult } from '../src/game/progress';
 
 const mission = MISSIONS[0];
@@ -75,6 +75,14 @@ describe('every mission can be played', () => {
         // the first roof after the boss roof that is not at the same height must be too high for a single jump
         const i = m.roofs.findIndex((r) => r.x === m.boss!.arena.x && r.z === m.boss!.arena.z);
         expect(i).toBeGreaterThanOrEqual(0);
+        if (m.boss.reward === 'splashDash') {
+          // the way on is a tunnel just above the water: too low to walk in, too tall to fly over
+          const tunnel = m.roofs[i + 1];
+          expect(tunnel.bottom! - m.water!.y, 'tunnel height over the water').toBeLessThan(PHYS.height + 0.6);
+          expect(tunnel.bottom! - m.roofs[i].top, 'too low to walk in from the pier').toBeLessThan(PHYS.height);
+          expect(tunnel.top).toBeGreaterThan(Math.max(...(m.updrafts ?? []).map((u) => u.y + u.height)) + 5);
+          return;
+        }
         const next = m.roofs.slice(i + 1).find((r) => Math.abs(r.top - m.roofs[i].top) > 0.01)!;
         expect(next.top - m.roofs[i].top).toBeGreaterThan(maxJumpHeight());
       });
@@ -103,6 +111,12 @@ describe('every mission can be played', () => {
           if ((m.boss?.reward === 'glideCape' || m.startPowers?.includes('glideCape')) && !roofUnder(m.roofs, x, z) && !tile && !tower) {
             expect(y, `glide coin at ${x},${z}`).toBeLessThan(Math.max(...m.roofs.map((r) => r.top)) + 4);
             continue;
+          }
+          // in the harbour, coins float just over the water (to grab while running on it), even under a tunnel
+          const over = roofUnder(m.roofs, x, z);
+          if (m.water && (!over || (over.bottom !== undefined && y < over.bottom))) {
+            expect(y, `water coin at ${x},${z}`).toBeGreaterThan(m.water.y);
+            if (y < m.water.y + 3) continue;
           }
           const top = tile?.top ?? towerTop ?? roofUnder(m.roofs, x, z)?.top;
           expect(top, `coin at ${x},${z}`).toBeDefined();

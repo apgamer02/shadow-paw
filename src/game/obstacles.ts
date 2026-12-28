@@ -19,6 +19,8 @@
 //  - Floating lanterns: big paper lanterns drifting up from the canal. Ride one up, hop off before it floats away.
 //  - Fireworks: rockets whoosh up and pop in the sky. Don't glide through a burst.
 //  - Zip lines: festival wires from a high roof down to a low one. Jump up to grab one and slide down.
+//  - Buoys: round floats in the harbour that bob up and down on the waves. Hop from one to the next.
+//  - Harbour cranes: a crane arm swings a hanging platform around in a big circle. Ride it across.
 import type { Body, Box, Vec3, ZipLine } from './physics';
 import { PHYS } from './physics';
 
@@ -225,7 +227,35 @@ export interface Firework {
   offset: number;
 }
 
+export interface Buoy {
+  x: number;
+  z: number;
+  size: number;
+  /** Height of its top when the water is calm. */
+  y: number;
+  /** How far it bobs up and down. */
+  bob: number;
+  period: number;
+  offset: number;
+}
+
+export interface Crane {
+  /** The top of the crane tower; the arm turns around it. */
+  pivot: Vec3;
+  /** Length of the arm (the radius of the circle the platform rides on). */
+  arm: number;
+  /** Height of the hanging platform's top. */
+  top: number;
+  size: number;
+  /** Radians per second. */
+  speed: number;
+  /** Where the arm points at the start (radians; 0 points to +x). */
+  start: number;
+}
+
 export interface ObstacleData {
+  buoys?: Buoy[];
+  cranes?: Crane[];
   lanterns?: LanternColumn[];
   fireworks?: Firework[];
   ziplines?: ZipLine[];
@@ -332,6 +362,8 @@ export class Obstacles {
   readonly blinkBoxes: Box[];
   readonly beltBoxes: Box[];
   readonly turntableBoxes: Box[];
+  readonly buoyBoxes: Box[];
+  readonly craneBoxes: Box[];
   /** One box per floating lantern (column by column). */
   readonly lanternBoxes: Box[][];
   /** Where each pulley lantern hook is right now. The same arrays move, so they can be passed to step() as hooks. */
@@ -347,6 +379,8 @@ export class Obstacles {
     this.beltBoxes = (data.belts ?? []).map((b) => ({ min: [b.x - b.w / 2, b.top - 0.3, b.z - b.d / 2], max: [b.x + b.w / 2, b.top, b.z + b.d / 2], push: b.push }));
     this.potPhase = (data.pots ?? []).map(() => 0);
     this.hookPoints = (data.slideHooks ?? []).map((h) => [...h.from] as Vec3);
+    this.buoyBoxes = (data.buoys ?? []).map((b) => ({ min: [0, 0, 0], max: [0, 0, 0], round: { cx: b.x, cz: b.z, r: b.size / 2 } }) as Box);
+    this.craneBoxes = (data.cranes ?? []).map(() => ({ min: [0, 0, 0], max: [0, 0, 0] }) as Box);
     this.lanternBoxes = (data.lanterns ?? []).map((c) => Array.from({ length: c.count }, () => ({ min: [0, 0, 0], max: [0, 0, 0] }) as Box));
     this.lift = undefined;
     this.turntableBoxes = (data.turntables ?? []).map((t) => ({
@@ -376,6 +410,19 @@ export class Obstacles {
   moverCenter(i: number): Vec3 {
     const m = this.data.movers![i];
     return lerp3(m.from, m.to, moverPhase(this.time, m.period));
+  }
+
+  /** Height of buoy i's top right now. */
+  buoyTop(i: number): number {
+    const b = this.data.buoys![i];
+    return b.y + Math.sin(((this.time + b.offset) / b.period) * Math.PI * 2) * b.bob;
+  }
+
+  /** Where crane i's platform is (center of its top). */
+  cranePoint(i: number): Vec3 {
+    const c = this.data.cranes![i];
+    const a = c.start + this.time * c.speed;
+    return [c.pivot[0] + Math.cos(a) * c.arm, c.top, c.pivot[2] + Math.sin(a) * c.arm];
   }
 
   /** Height of the top of each floating lantern in column i. */
@@ -510,6 +557,8 @@ export class Obstacles {
       const y = c.gone > 0 ? -100 : c.data.top - c.drop;
       topBox([c.data.x, y, c.data.z], [c.data.size, 0.35, c.data.size], c.box);
     }
+    (this.data.buoys ?? []).forEach((b, i) => topBox([b.x, this.buoyTop(i), b.z], [b.size, 0.6, b.size], this.buoyBoxes[i]));
+    (this.data.cranes ?? []).forEach((c, i) => topBox(this.cranePoint(i), [c.size, 0.3, c.size], this.craneBoxes[i]));
     (this.data.lanterns ?? []).forEach((c, i) => this.lanternHeights(i).forEach((y, k) => topBox([c.x, y, c.z], [c.size, 0.5, c.size], this.lanternBoxes[i][k])));
     (this.data.slideHooks ?? []).forEach((h, i) => {
       const k = moverPhase(this.time, h.period);
@@ -520,7 +569,7 @@ export class Obstacles {
 
   /** Every solid box that moves or changes. Add these to the buildings when moving Miko. */
   boxes(): Box[] {
-    return [...this.moverBoxes, ...this.bouncerBoxes, ...this.crumbles.map((c) => c.box), ...this.blinkBoxes, ...this.beltBoxes, ...this.turntableBoxes, ...this.lanternBoxes.flat()];
+    return [...this.moverBoxes, ...this.bouncerBoxes, ...this.crumbles.map((c) => c.box), ...this.blinkBoxes, ...this.beltBoxes, ...this.turntableBoxes, ...this.lanternBoxes.flat(), ...this.buoyBoxes, ...this.craneBoxes];
   }
 
   /**
@@ -531,6 +580,8 @@ export class Obstacles {
     const events: ObstacleEvent[] = [];
     const before = this.moverBoxes.map((b) => [b.max[0], b.max[1], b.max[2]]);
     const lanternBefore = this.lanternBoxes.map((col) => col.map((b) => b.max[1]));
+    const buoyBefore = this.buoyBoxes.map((b) => b.max[1]);
+    const craneBefore = this.craneBoxes.map((b) => [b.max[0], b.max[2]]);
     this.time += dt;
 
     for (const c of this.crumbles) {
@@ -557,6 +608,14 @@ export class Obstacles {
         body.y += b.max[1] - before[i][1];
         body.z += b.max[2] - before[i][2];
       }
+    });
+
+    // buoys bob Miko up and down; crane platforms carry her around
+    this.buoyBoxes.forEach((b, i) => body.ground === b && (body.y += b.max[1] - buoyBefore[i]));
+    this.craneBoxes.forEach((b, i) => {
+      if (body.ground !== b) return;
+      body.x += b.max[0] - craneBefore[i][0];
+      body.z += b.max[2] - craneBefore[i][1];
     });
 
     // a floating lantern carries Miko up (when it drifts away at the top, she drops off)

@@ -911,3 +911,85 @@ export function makeCape(): THREE.Group {
   sheet.add(paw);
   return g;
 }
+
+export interface GullModel {
+  root: THREE.Group;
+  body: THREE.Group;
+  wings: THREE.Group[];
+  /** Feathers glow white for a moment when he is tagged. */
+  coat: THREE.MeshStandardMaterial;
+  /** Swirly dizzy eyes (shown when tagged) and normal proud eyes. */
+  dizzy: THREE.Object3D[];
+  proud: THREE.Object3D[];
+}
+
+/** Captain Gull: a big, proud seagull with a little blue captain's hat, orange beak and grey wings. Faces +z. */
+export function makeGull(): GullModel {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const coat = new THREE.MeshStandardMaterial({ color: 0xf4f6fa, roughness: 0.7, emissive: 0xffffff, emissiveIntensity: 0 });
+  const grey = plain(0x8a93a8, 0, 0.6);
+  const orange = plain(0xffa21f, 0.2, 0.4);
+  const navy = plain(0x1f2f6a, 0, 0.5);
+  ball(body, coat, [0, 0, 0], [0.45, 0.4, 0.7]);
+  ball(body, coat, [0, 0.35, 0.55], [0.3, 0.3, 0.3]);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.42, 12), orange);
+  beak.rotation.x = Math.PI / 2;
+  beak.position.set(0, 0.3, 0.98);
+  body.add(beak);
+  ball(body, plain(0xff4a3a), [0, 0.24, 0.86], [0.05, 0.04, 0.04], [0, 0, 0], true);
+  const dizzy: THREE.Object3D[] = [];
+  const proud: THREE.Object3D[] = [];
+  for (const side of [-1, 1]) {
+    proud.push(ball(body, plain(0x14110e), [side * 0.16, 0.45, 0.78], [0.05, 0.035, 0.03], [0, 0, side * 0.3], true));
+    const swirl = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 6, 12), plain(0x14110e));
+    swirl.position.set(side * 0.16, 0.45, 0.81);
+    swirl.visible = false;
+    body.add(swirl);
+    dizzy.push(swirl);
+  }
+  // captain's hat
+  const hat = new THREE.Group();
+  hat.position.set(0, 0.66, 0.5);
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.14, 16), navy);
+  hat.add(crown);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 16, 1, false, 0, Math.PI), plain(0x14110e));
+  brim.position.set(0, -0.06, 0.1);
+  brim.rotation.y = -Math.PI / 2;
+  hat.add(brim);
+  ball(hat, plain(0xffd23a, 0.8, 0.3, 0.7), [0, 0.02, 0.2], [0.05, 0.05, 0.02], [0, 0, 0], true);
+  body.add(hat);
+  // wings
+  const wings: THREE.Group[] = [];
+  for (const side of [-1, 1]) {
+    const w = new THREE.Group();
+    w.position.set(side * 0.35, 0.1, 0);
+    const shape = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 0.6), grey);
+    shape.position.x = side * 0.75;
+    shape.castShadow = true;
+    w.add(shape);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.4), plain(0x2a2f3e));
+    tip.position.x = side * 1.55;
+    w.add(tip);
+    body.add(w);
+    wings.push(w);
+  }
+  // tail and feet
+  ball(body, grey, [0, 0.02, -0.72], [0.3, 0.08, 0.3]);
+  for (const side of [-1, 1]) ball(body, orange, [side * 0.14, -0.38, 0.05], [0.08, 0.04, 0.14], [0, 0, 0], true);
+  root.scale.setScalar(1.3);
+  return { root, body, wings, coat, dizzy, proud };
+}
+
+/** A smelly fish the gull drops (silver, with a tail). */
+export function makeFish(): THREE.Group {
+  const g = new THREE.Group();
+  ball(g, plain(0xa8c0d8, 0.3, 0.3, 0.6), [0, 0, 0], [0.12, 0.16, 0.35]);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.25, 4), plain(0x7890a8));
+  tail.rotation.x = -Math.PI / 2;
+  tail.position.z = -0.4;
+  g.add(tail);
+  g.scale.setScalar(1.4);
+  return g;
+}

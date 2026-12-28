@@ -258,6 +258,72 @@ function makeStreet(scene: THREE.Scene, zMin: number, zMax: number): (time: numb
   };
 }
 
+/** Harbour water: a dark, shiny sea with moving ripples and soft moonlight on it. */
+function makeWater(scene: THREE.Scene, zMin: number, zMax: number, y: number): (time: number) => void {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#0b2440';
+  g.fillRect(0, 0, 256, 256);
+  const rnd = seeded(31);
+  for (let i = 0; i < 160; i++) {
+    g.strokeStyle = `rgba(${120 + rnd() * 80},${180 + rnd() * 60},255,${0.15 + rnd() * 0.25})`;
+    g.lineWidth = 1 + rnd() * 2;
+    const x = rnd() * 256;
+    const yy = rnd() * 256;
+    g.beginPath();
+    g.moveTo(x, yy);
+    g.quadraticCurveTo(x + 8, yy - 3, x + 16 + rnd() * 10, yy);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  const len = zMax - zMin + 200;
+  tex.repeat.set(300 / 12, len / 12);
+  const sea = new THREE.Mesh(
+    new THREE.PlaneGeometry(300, len),
+    new THREE.MeshStandardMaterial({ map: tex, color: 0x6a8ab8, roughness: 0.18, metalness: 0.55, emissive: 0x0a2848, emissiveIntensity: 0.35 }),
+  );
+  sea.rotation.x = -Math.PI / 2;
+  sea.position.set(0, y, (zMin + zMax) / 2);
+  sea.receiveShadow = true;
+  scene.add(sea);
+  // moonlight shimmering on the water
+  const glow = glowTexture('rgba(200,220,255,0.7)', 'rgba(120,160,255,0)');
+  const shimmer: THREE.Sprite[] = [];
+  for (let z = zMax; z > zMin; z -= 7) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.35 }));
+    s.scale.set(6, 0.5, 1);
+    s.position.set(18 + Math.sin(z) * 3, y + 0.05, z);
+    scene.add(s);
+    shimmer.push(s);
+  }
+  return (time: number) => {
+    tex.offset.set(time * 0.01, time * 0.025);
+    shimmer.forEach((s, i) => (s.material.opacity = 0.2 + Math.sin(time * 2 + i) * 0.12));
+  };
+}
+
+/** Boats moored around the harbour, far from the path, with little cabin lights. */
+function addHarbour(scene: THREE.Scene, mission: Mission): void {
+  const rnd = seeded(91);
+  const y = mission.water!.y;
+  const zs = mission.roofs.map((r) => r.z);
+  const hulls = [0x8a3a2a, 0x2a4a8a, 0xe8e0d0, 0x2f6a4a];
+  for (let i = 0; i < 18; i++) {
+    const side = i % 2 ? 1 : -1;
+    const x = side * (16 + rnd() * 18);
+    const z = Math.max(...zs) - rnd() * (Math.max(...zs) - Math.min(...zs) + 20);
+    const len = 4 + rnd() * 4;
+    sblock(scene, [1.8, 1, len], mat(hulls[i % hulls.length]), [x, y + 0.3, z], false);
+    sblock(scene, [1.2, 0.8, len * 0.35], mat(0xd8d0c0), [x, y + 1.2, z + len * 0.1], false);
+    sblock(scene, [1.24, 0.2, 0.6], mat(0xffd27a, 1.6), [x, y + 1.3, z + len * 0.1], false);
+    sblock(scene, [0.1, 4, 0.1], mat(0x8a7a6a), [x, y + 2.8, z - len * 0.2], false);
+    sblock(scene, [0.1, 0.1, 0.1], mat(PALETTE.danger, 3), [x, y + 4.9, z - len * 0.2], false);
+  }
+}
+
 function makeClouds(scene: THREE.Scene): (time: number) => void {
   const tex = glowTexture('rgba(150,120,220,0.35)', 'rgba(90,70,170,0)');
   const rnd = seeded(5);
@@ -395,7 +461,7 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
   const zs = mission.roofs.map((r) => r.z);
   const zMin = Math.min(...zs) - 40;
   const zMax = Math.max(...zs) + 30;
-  const updateStreet = makeStreet(scene, zMin, zMax);
+  const updateStreet = mission.water ? makeWater(scene, zMin, zMax, mission.water.y) : makeStreet(scene, zMin, zMax);
   const updateClouds = makeClouds(scene);
 
   scene.add(new THREE.HemisphereLight(0x7d86d8, 0x1a1430, 0.55));
@@ -425,7 +491,29 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
     facadeMaterial(0x5a3a66, 0, 103, 1.25),
     facadeMaterial(0x34406e, 2, 104, 1.25),
   ];
+  const dockMat = new THREE.MeshStandardMaterial({ map: woodTexture(), color: 0xc8a888, roughness: 0.85 });
+  const postMat = mat(0x3a2a22);
   mission.roofs.forEach((r, i) => {
+    if (r.kind === 'dock') {
+      // a wooden pier on posts, standing in the water
+      const base = mission.water?.y ?? STREET_Y;
+      staticMesh(scene, topTiledBox(r.w, 0.35, r.d, 1.2), dockMat, [r.x, r.top - 0.175, r.z], true, true);
+      for (let px = -r.w / 2 + 0.3; px <= r.w / 2 - 0.29; px += Math.max(1.2, (r.w - 0.6) / Math.round((r.w - 0.6) / 2)))
+        for (const sz of [-1, 1]) sblock(scene, [0.3, r.top - base + 1.5, 0.3], postMat, [r.x + px, (r.top + base - 1.5) / 2 - 0.2, r.z + sz * (r.d / 2 - 0.3)], false);
+      addLandableEdges(scene, r, edgeMat);
+      return;
+    }
+    if (r.bottom !== undefined) {
+      // a building over the water with a low tunnel under it: yellow-and-black stripes and lamps mark the opening
+      const height = r.top - r.bottom;
+      staticMesh(scene, tiledBox(r.w, height, r.d, FACADE_TILE), pathWalls[i % pathWalls.length], [r.x, r.bottom + height / 2, r.z], false, true);
+      for (const sz of [-1, 1]) {
+        const n = Math.round(r.w / 0.8);
+        for (let k = 0; k < n; k++) sblock(scene, [r.w / n, 0.25, 0.08], mat(k % 2 ? 0xffd23f : 0x15182a, k % 2 ? 0.6 : 0), [r.x - r.w / 2 + (k + 0.5) * (r.w / n), r.bottom + 0.12, r.z + sz * (r.d / 2 + 0.04)], false);
+      }
+      for (let z = r.z + r.d / 2 - 2; z > r.z - r.d / 2; z -= 4) sblock(scene, [0.3, 0.06, 0.2], mat(0xffd27a, 0.7), [r.x + 1.5, r.bottom - 0.02, z], false);
+      return;
+    }
     if (r.kind === 'plank') {
       const n = Math.max(2, Math.round(r.d / 0.6));
       for (let k = 0; k < n; k++) staticMesh(scene, new THREE.BoxGeometry(r.w, 0.16, r.d / n - 0.04), plankMat, [r.x, r.top - 0.08, r.z - r.d / 2 + (k + 0.5) * (r.d / n)], true);
@@ -521,6 +609,7 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
   }
 
   if (mission.setting === 'market') addMarket(scene, mission);
+  if (mission.water) addHarbour(scene, mission);
 
   batchStatic(scene);
 

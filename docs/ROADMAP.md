@@ -26,7 +26,8 @@ Work top to bottom. Each line is about one pull request. Every pull request auto
 - [x] Chapter 2, Mission 1: the Night Market and the Cheese Twins. Wins Grappling Yarn.
 - [x] Chapter 2, Mission 2: Big Cheese in his cheese robot (Grappling Yarn pulls out its gears). Wins Glide Cape.
 - [x] Chapter 2, Mission 3: the Lantern Festival chapter finale (uses every Chapter 2 power), with the first look at Shade.
-- [ ] **Next up:** Chapter 3 (Harbour and River): Captain Gull, a Glide Cape chase in the sky. Wins Splash Dash.
+- [x] Chapter 3, Mission 1: Captain Gull, a Glide Cape chase in the sky over the harbour. Wins Splash Dash.
+- [ ] **Next up:** Chapter 3, Mission 2: the Rat Ship (Splash Dash to reach and board it). Wins Cat-Sense.
 - [ ] Chapters 3 to 5 from `docs/STORY.md`, two bosses each, following the power chain.
 - [ ] Belts, skill paths (Shadow, Wind, Heart), gadget workshop, Friends book, Cat-alog photos, attic hideout.
 - [ ] Free play mode: explore the whole city.

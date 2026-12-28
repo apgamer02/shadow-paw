@@ -21,6 +21,8 @@ interface Views {
   presses: { head: THREE.Group; rod: THREE.Mesh; warn: THREE.MeshBasicMaterial }[];
   updrafts: { column: THREE.Mesh; wisps: THREE.Mesh[] }[];
   lanterns: THREE.Group[][];
+  buoys: THREE.Group[];
+  cranes: { arm: THREE.Group; cable: THREE.Mesh; platform: THREE.Group }[];
   fireworks: { rocket: THREE.Mesh; trail: THREE.Mesh; sparks: THREE.Mesh[]; flash: THREE.Mesh; baseY: number }[];
 }
 
@@ -499,7 +501,47 @@ export class ObstacleView {
         block(scene, [0.18, 0.22, 0.02], mat(NEON[k % NEON.length], 1), [p.x, p.y - 0.15, p.z]);
       }
     }
-    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings, blinks, belts, gusts, pots, barrels, turntables, presses, updrafts, lanterns, fireworks };
+    // buoys: fat red-and-white floats with a blinking light on a little mast
+    const buoys = (d.buoys ?? []).map((b) => {
+      const g = new THREE.Group();
+      const r = b.size / 2;
+      for (let k = 0; k < 3; k++) {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(r * (1 - k * 0.08), r * (1 - (k + 1) * 0.08), 0.2, 20), mat(k % 2 ? 0xf4efe6 : 0xe0322b, 0.15));
+        ring.position.y = -0.1 - k * 0.2;
+        ring.castShadow = true;
+        g.add(ring);
+      }
+      block(g, [0.08, 0.7, 0.08], mat(0x9aa3c0), [0, 0.35, 0]);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), mat(0x39ff9c, 2.5));
+      lamp.name = 'lamp';
+      lamp.position.y = 0.75;
+      g.add(lamp);
+      scene.add(g);
+      return g;
+    });
+    // harbour cranes: a lattice tower, a long arm that turns, a cable and a hanging platform
+    const cranes = (d.cranes ?? []).map((c) => {
+      const tower = new THREE.Group();
+      tower.position.set(c.pivot[0], 0, c.pivot[2]);
+      const base = -6;
+      block(tower, [0.6, c.pivot[1] - base, 0.6], mat(0xffb020, 0.25), [0, (c.pivot[1] + base) / 2, 0]);
+      for (let y = base + 1; y < c.pivot[1]; y += 1.2) block(tower, [0.7, 0.08, 0.7], mat(0x15182a), [0, y, 0]);
+      scene.add(tower);
+      const arm = new THREE.Group();
+      arm.position.set(c.pivot[0], c.pivot[1], c.pivot[2]);
+      block(arm, [c.arm + 1.5, 0.35, 0.35], mat(0xffb020, 0.25), [c.arm / 2 - 0.4, 0.2, 0]);
+      block(arm, [1.2, 0.6, 0.8], mat(0x4a5068), [-1.2, 0.2, 0]);
+      block(arm, [0.12, 0.12, 0.12], mat(0xff2e4a, 3), [c.arm + 0.3, 0.45, 0]);
+      scene.add(arm);
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1, 6), mat(0x9aa3c0));
+      scene.add(cable);
+      const platform = new THREE.Group();
+      block(platform, [c.size, 0.3, c.size], mat(0x6f7896), [0, -0.15, 0]);
+      for (const sx of [-1, 1]) block(platform, [0.06, 0.5, c.size], mat(0xffd23f, 0.7), [sx * (c.size / 2 - 0.03), 0.25, 0]);
+      scene.add(platform);
+      return { arm, cable, platform };
+    });
+    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings, blinks, belts, gusts, pots, barrels, turntables, presses, updrafts, lanterns, fireworks, buoys, cranes };
   }
 
   /** Draw everything for this moment. Returns where flower pots just landed (for a puff of dust). */
@@ -637,6 +679,21 @@ export class ObstacleView {
       p.rod.scale.y = Math.max(0.01, top - h - 1.3);
       p.rod.position.y = h + 1.3 + (top - h - 1.3) / 2;
       p.warn.opacity = warn ? 0.35 + Math.sin(time * 30) * 0.25 : h < PRESS_UP ? 0.5 : 0.12;
+    });
+    this.v.buoys.forEach((g, i) => {
+      const b = o.data.buoys![i];
+      g.position.set(b.x, o.buoyTop(i), b.z);
+      g.rotation.set(Math.sin(time * 1.7 + i) * 0.06, 0, Math.cos(time * 1.3 + i) * 0.06);
+      g.getObjectByName('lamp')!.visible = Math.floor(time * 1.5 + i) % 2 === 0;
+    });
+    this.v.cranes.forEach((c, i) => {
+      const data = o.data.cranes![i];
+      const [x, y, z] = o.cranePoint(i);
+      c.arm.rotation.y = -(data.start + o.time * data.speed);
+      c.platform.position.set(x, y, z);
+      const len = data.pivot[1] - y;
+      c.cable.scale.y = len;
+      c.cable.position.set(x, y + len / 2, z);
     });
     this.v.lanterns.forEach((col, i) => {
       const c = o.data.lanterns![i];
