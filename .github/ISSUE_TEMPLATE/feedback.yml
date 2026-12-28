@@ -1,0 +1,22 @@
+name: Player feedback
+description: Feedback sent from inside the game (the 💬 button). Filled in for you.
+title: "[Feedback] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping make Shadow Paw better! This page is **public**.
+        Please don't add names, ages, schools, addresses, photos or anything else personal.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, or what is your idea?
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Game details (added by the game)
+      description: Which mission, difficulty, device and game version. Nothing about who you are.
+      render: text

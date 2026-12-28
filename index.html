@@ -22,7 +22,7 @@
         <div id="missions" class="row missions"></div>
         <p class="label">Choose how hard:</p>
         <div id="difficulty" class="row"></div>
-        
+        <p class="fb-link"><button id="fb-menu" class="btn ghost small">💬 Send feedback</button></p>
       </div>
     </section>
 
@@ -69,6 +69,7 @@
       </div>
       <div id="keys-hint" class="keys-hint"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> Move &nbsp; <kbd class="wide">SPACE</kbd> Jump &nbsp; <kbd>SHIFT</kbd> Sprint &nbsp; <kbd>F</kbd> Claw &nbsp; <kbd>SHIFT</kbd>+<kbd>F</kbd> Pounce &nbsp; <kbd>Q</kbd><kbd>E</kbd> or drag: Look &nbsp; <kbd>M</kbd> Sound</div>
       <button id="btn-mute" class="mute" aria-label="Sound on or off"></button>
+      <button id="fb-hud" class="mute fb-hud" aria-label="Send feedback">💬</button>
       <div class="sun">
         <div id="sun-bar"></div>
         <span id="sun-label"></span>
@@ -88,6 +89,37 @@
           <button id="next" class="btn" hidden>Next mission ▶</button>
           <button id="again" class="btn">Play again</button>
           <button id="to-menu" class="btn ghost">Menu</button>
+          <button id="fb-end" class="btn ghost">💬 Feedback</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="feedback" class="screen" hidden>
+      <div class="panel">
+        <div id="fb-step1">
+          <h2>💬 Tell us what you think!</h2>
+          <p>What is it about?</p>
+          <div id="fb-kinds" class="row fb-kinds"></div>
+          <p class="label">What happened, or what is your idea?</p>
+          <textarea id="fb-text" maxlength="800" rows="3" placeholder="For example: in the robot fight I could not jump over the rings"></textarea>
+          <p class="fb-note">🔒 Please don't write your name, age, school or where you live.</p>
+          <div class="row">
+            <button id="fb-next" class="btn">Next ▶</button>
+            <button id="fb-cancel" class="btn ghost">Back to the game</button>
+          </div>
+        </div>
+        <div id="fb-step2" hidden>
+          <h2>🧑 Ask a grown-up</h2>
+          <p>A grown-up sends the feedback. It opens a page on GitHub (a free account is needed) that you can read before you send it. That page is public.</p>
+          <p class="label" id="fb-gate-q"></p>
+          <input id="fb-gate" inputmode="numeric" autocomplete="off" />
+          <p id="fb-gate-wrong" class="fb-note" hidden>That's not it. Try again!</p>
+          <div class="row">
+            <button id="fb-send" class="btn">Open GitHub to send</button>
+            <button id="fb-copy" class="btn ghost">Copy the text instead</button>
+            <button id="fb-back" class="btn ghost">Back</button>
+          </div>
+          <p id="fb-done" class="fb-note" hidden></p>
         </div>
       </div>
     </section>

@@ -30,6 +30,7 @@ import {
 } from './game/mission-state';
 import { groundUnder, hasFallen, hookInReach, makeBody, PHYS, step, type Body } from './game/physics';
 import { loadProgress, saveResult } from './game/progress';
+import { deviceKind, feedbackText, feedbackUrl, gatePassed, KINDS, makeGate, type FeedbackKind } from './game/feedback';
 import { buildWorld } from './game/world';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -238,7 +239,92 @@ let dustTimer = 0;
 const cracked = new Set<number>();
 $('btn-mute').textContent = audio.muted ? '🔇' : '🔊';
 $('btn-mute').onclick = () => ($('btn-mute').textContent = audio.toggleMute() ? '🔇' : '🔊');
-addEventListener('keydown', (e) => e.code === 'KeyM' && ($('btn-mute').textContent = audio.toggleMute() ? '🔇' : '🔊'));
+addEventListener('keydown', (e) => e.code === 'KeyM' && !feedbackOpen && ($('btn-mute').textContent = audio.toggleMute() ? '🔇' : '🔊'));
+
+// ---------- feedback: a kid writes it, a grown-up sends it (see src/game/feedback.ts). The game itself sends nothing.
+let feedbackOpen = false;
+let fbKind: FeedbackKind = 'bug';
+let fbGate = makeGate();
+function feedbackNow() {
+  const where = state
+    ? `checkpoint ${state.checkpoint + 1} of ${mission.checkpoints.length}${bossSeen ? ', during the boss fight' : ''}${state.status !== 'playing' ? `, mission ended (${state.status})` : ''}`
+    : 'on the menu';
+  return {
+    kind: fbKind,
+    text: $<HTMLTextAreaElement>('fb-text').value,
+    mission: `${mission.id} (${mission.title})`,
+    difficulty: state ? DIFFICULTY[state.difficulty].label : undefined,
+    where,
+    device: deviceKind(innerWidth, innerHeight, input.touch),
+    screen: `${innerWidth}x${innerHeight}`,
+    version: __GAME_VERSION__,
+  };
+}
+function openFeedback() {
+  feedbackOpen = true;
+  fbGate = makeGate();
+  $('fb-step1').hidden = false;
+  $('fb-step2').hidden = true;
+  $('fb-done').hidden = true;
+  $('fb-gate-wrong').hidden = true;
+  $<HTMLInputElement>('fb-gate').value = '';
+  $('fb-gate-q').textContent = fbGate.question;
+  const kinds = $('fb-kinds');
+  kinds.innerHTML = '';
+  for (const k of KINDS) {
+    const b = document.createElement('button');
+    b.className = 'btn ghost' + (k.kind === fbKind ? ' on' : '');
+    b.textContent = k.label;
+    b.onclick = () => {
+      fbKind = k.kind;
+      kinds.querySelectorAll('.btn').forEach((x) => x.classList.toggle('on', x === b));
+    };
+    kinds.append(b);
+  }
+  $('feedback').hidden = false;
+  $<HTMLTextAreaElement>('fb-text').focus();
+}
+function closeFeedback() {
+  feedbackOpen = false;
+  $('feedback').hidden = true;
+  input.read();
+  last = performance.now();
+}
+$('fb-menu').onclick = openFeedback;
+$('fb-end').onclick = openFeedback;
+$('fb-hud').onclick = openFeedback;
+$('fb-cancel').onclick = closeFeedback;
+$('fb-next').onclick = () => {
+  $('fb-step1').hidden = true;
+  $('fb-step2').hidden = false;
+  $<HTMLInputElement>('fb-gate').focus();
+};
+$('fb-back').onclick = () => {
+  $('fb-step2').hidden = true;
+  $('fb-step1').hidden = false;
+};
+function gateOk(): boolean {
+  const ok = gatePassed(fbGate, $<HTMLInputElement>('fb-gate').value);
+  $('fb-gate-wrong').hidden = ok;
+  return ok;
+}
+$('fb-send').onclick = () => {
+  if (!gateOk()) return;
+  window.open(feedbackUrl(feedbackNow()), '_blank', 'noopener');
+  $('fb-done').textContent = '✅ GitHub opened in a new tab. Check the words, then press "Create". Thank you!';
+  $('fb-done').hidden = false;
+  $<HTMLTextAreaElement>('fb-text').value = '';
+};
+$('fb-copy').onclick = async () => {
+  if (!gateOk()) return;
+  try {
+    await navigator.clipboard.writeText(feedbackText(feedbackNow()));
+    $('fb-done').textContent = '📋 Copied! Paste it in a message to the people who make the game.';
+  } catch {
+    $('fb-done').textContent = 'Copying did not work on this device. Please use "Open GitHub to send".';
+  }
+  $('fb-done').hidden = false;
+};
 
 // A soft light that follows Miko so the player can always see the cat.
 const heroLight = new THREE.PointLight(0xbfd8ff, 4, 6);
@@ -910,6 +996,13 @@ const camTarget = new THREE.Vector3(body.x, body.y + 1, body.z);
 let last = performance.now();
 
 function frame(now: number) {
+  if (feedbackOpen) {
+    // the game waits while the feedback form is open
+    last = now;
+    render();
+    requestAnimationFrame(frame);
+    return;
+  }
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   time += dt;
