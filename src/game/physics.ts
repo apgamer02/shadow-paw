@@ -50,7 +50,14 @@ export interface Body {
   lastHook: Vec3 | null;
   /** True while the Glide Cape is open: Miko floats down slowly and flies farther. */
   gliding: boolean;
+  /** Riding a zip line: which line, and how far along it (0 = top, 1 = bottom). */
+  zip: { line: number; t: number } | null;
+  /** The zip line Miko last rode, so she does not grab it again before she lands. */
+  lastZip: number;
 }
+
+/** A zip line: a wire from a high point down to a lower one. Miko grabs it with her paws and slides down. */
+export type ZipLine = [Vec3, Vec3];
 
 export interface MoveInput {
   /** -1 (left) to 1 (right) */
@@ -100,12 +107,17 @@ export const PHYS = {
   /** Glide Cape: the fastest Miko falls with the cape open, and how much faster she flies forward. */
   glideFall: 2.0,
   glideBoost: 1.2,
+  /** Zip lines: how fast Miko slides, and how close her paws (above her head) must pass to grab the wire. */
+  zipSpeed: 9,
+  zipReach: 0.75,
+  /** Miko's paws are this high above her feet when she hangs from a wire. */
+  zipHang: 1.6,
   /** How quickly Miko gets a grip on a slippery roof (higher = less slide). */
   slipGrip: 2.6,
 };
 
 export function makeBody(at: Vec3): Body {
-  return { x: at[0], y: at[1], z: at[2], vx: 0, vy: 0, vz: 0, onGround: false, jumpsUsed: 0, coyote: 0, jumpBuffer: 0, ground: null, bounced: false, landedSpeed: 0, onWall: false, wallTime: 0, lastWall: null, grapple: null, lastHook: null, gliding: false };
+  return { x: at[0], y: at[1], z: at[2], vx: 0, vy: 0, vz: 0, onGround: false, jumpsUsed: 0, coyote: 0, jumpBuffer: 0, ground: null, bounced: false, landedSpeed: 0, onWall: false, wallTime: 0, lastWall: null, grapple: null, lastHook: null, gliding: false, zip: null, lastZip: -1 };
 }
 
 /** Is Miko right next to the side of a run-wall, at a height where she can run on it? */
@@ -157,8 +169,54 @@ function blocked(x: number, z: number, y: number, boxes: Box[]): boolean {
  * @param wallRun the Wall Run power (from Squeaks)
  * @param hooks yarn hooks Miko can swing to (pass them only when Miko has the Grappling Yarn power)
  * @param glide the Glide Cape power (from Big Cheese): press jump in the air when no jumps are left to open the cape
+ * @param lines zip lines (anyone can ride them: no power needed)
  */
-export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], maxJumps = 1, wallRun = false, hooks: Vec3[] = [], glide = false): void {
+export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], maxJumps = 1, wallRun = false, hooks: Vec3[] = [], glide = false, lines: ZipLine[] = []): void {
+  // ZIP LINE: in the air, paws close to a wire? Grab it and slide down
+  if (!body.zip && !body.onGround && !body.grapple) {
+    lines.forEach((l, i) => {
+      if (body.zip || i === body.lastZip) return;
+      const t = zipParam(l, body.x, body.y + PHYS.zipHang, body.z);
+      const p = zipPoint(l, t);
+      if (t < 0.9 && Math.hypot(p[0] - body.x, p[1] - body.y - PHYS.zipHang, p[2] - body.z) < PHYS.zipReach) {
+        body.zip = { line: i, t };
+        body.lastZip = i;
+        body.gliding = false;
+      }
+    });
+  }
+  if (body.zip) {
+    const l = lines[body.zip.line];
+    const dx = l[1][0] - l[0][0];
+    const dy = l[1][1] - l[0][1];
+    const dz = l[1][2] - l[0][2];
+    const len = Math.hypot(dx, dy, dz) || 1;
+    body.zip.t += (PHYS.zipSpeed * dt) / len;
+    const done = body.zip.t >= 1;
+    const p = zipPoint(l, Math.min(1, body.zip.t));
+    body.x = p[0];
+    body.y = p[1] - PHYS.zipHang;
+    body.z = p[2];
+    body.vx = (dx / len) * PHYS.zipSpeed;
+    body.vy = (dy / len) * PHYS.zipSpeed;
+    body.vz = (dz / len) * PHYS.zipSpeed;
+    body.onGround = false;
+    body.ground = null;
+    body.onWall = false;
+    body.bounced = false;
+    body.landedSpeed = 0;
+    if (!done && !input.jump) return;
+    // let go at the bottom, or jump off early: fly on forward, with one jump left
+    const flat = Math.hypot(body.vx, body.vz) || 1;
+    body.vx = (body.vx / flat) * PHYS.speed;
+    body.vz = (body.vz / flat) * PHYS.speed;
+    body.vy = input.jump ? PHYS.jumpSpeed : 2;
+    body.zip = null;
+    body.jumpsUsed = 1;
+    body.jumpBuffer = 0;
+    body.coyote = 0;
+    input = { ...input, jump: false };
+  }
   // GRAPPLING YARN: jump in the air near a glowing hook, and the yarn pulls Miko to it
   if (!body.grapple && input.jump && !body.onGround && body.coyote <= 0 && hooks.length) {
     const h = hookInReach(body, hooks);
@@ -243,9 +301,9 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
       body.gliding = false;
     }
   }
-  // GLIDE CAPE: no jumps left in the air? A jump press opens the cape instead
-  if (glide && input.jump && !jumped && !body.onGround && !body.onWall && body.coyote <= 0 && !body.gliding) {
-    body.gliding = true;
+  // GLIDE CAPE: no jumps left in the air? A jump press opens the cape instead. Press again to close it and drop.
+  if (glide && input.jump && !jumped && !body.onGround && !body.onWall && body.coyote <= 0) {
+    body.gliding = !body.gliding;
     body.jumpBuffer = 0;
   }
   body.jumpBuffer = Math.max(0, body.jumpBuffer - dt);
@@ -325,10 +383,24 @@ export function step(body: Body, input: MoveInput, dt: number, boxes: Box[], max
     body.lastWall = null;
     body.lastHook = null;
     body.gliding = false;
+    body.lastZip = -1;
     body.coyote = PHYS.coyoteTime;
   } else {
     body.coyote = Math.max(0, body.coyote - dt);
   }
+}
+
+/** How far along zip line l (0..1) the point nearest to (x, y, z) is. */
+export function zipParam(l: ZipLine, x: number, y: number, z: number): number {
+  const dx = l[1][0] - l[0][0];
+  const dy = l[1][1] - l[0][1];
+  const dz = l[1][2] - l[0][2];
+  const len2 = dx * dx + dy * dy + dz * dz || 1;
+  return Math.max(0, Math.min(1, ((x - l[0][0]) * dx + (y - l[0][1]) * dy + (z - l[0][2]) * dz) / len2));
+}
+
+export function zipPoint(l: ZipLine, t: number): Vec3 {
+  return [l[0][0] + (l[1][0] - l[0][0]) * t, l[0][1] + (l[1][1] - l[0][1]) * t, l[0][2] + (l[1][2] - l[0][2]) * t];
 }
 
 /** Height of the highest roof under a point, or null if there is only the street far below. */

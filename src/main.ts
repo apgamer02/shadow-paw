@@ -105,7 +105,7 @@ function acornSlot(i: number) {
 const POWER_TEXT: Record<Power, string> = {
   doubleJump: '⚡ NEW POWER: DOUBLE JUMP! Press jump again while you are in the air to jump even higher!',
   grapplingYarn: '⚡ NEW POWER: GRAPPLING YARN! Jump near a glowing pink hook, then press jump AGAIN: your yarn swings you to it, and you fly on!',
-  glideCape: '⚡ NEW POWER: GLIDE CAPE! Jump, double jump, then press jump ONE more time: your cape opens and you float down slowly and fly far. Open it over warm air to rise up!',
+  glideCape: '⚡ NEW POWER: GLIDE CAPE! Jump, double jump, then press jump ONE more time: your cape opens and you float down slowly and fly far. Press jump again to close it and drop. Open it over warm air to rise up!',
   wallRun: '⚡ NEW POWER: WALL RUN! Jump next to a wall with glowing purple paw marks and keep running. Miko runs along the wall! Press jump at the end to leap off.',
 };
 let wallSparkle = 0;
@@ -176,6 +176,18 @@ function waveSlot(i: number) {
     wavePool.push(w);
   }
   return wavePool[i];
+}
+// Shade, watching from a far roof at the end of the chapter: a dark masked cat with glowing eyes
+if (mission.shade) {
+  const shade = makeCat(0x15131f, false);
+  const mask = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.07, 8, 32), new THREE.MeshStandardMaterial({ color: 0x5a2a8a, emissive: 0x5a2a8a, emissiveIntensity: 0.6 }));
+  mask.position.set(0, 1.42, 0.3);
+  mask.rotation.x = Math.PI / 2 - 0.1;
+  shade.body.add(mask);
+  shade.root.position.set(...mission.shade);
+  shade.root.rotation.y = 0;
+  shade.root.scale.setScalar(1.2);
+  scene.add(shade.root);
 }
 // Miko's Glide Cape
 const cape = makeCape();
@@ -805,7 +817,12 @@ function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; s
   const jumpsBefore = body.jumpsUsed;
   const swingingBefore = body.grapple;
   const glidingBefore = body.gliding;
-  step(body, { ...inp, wind: obs.wind, lift: obs.lift }, dt, allBoxes(), maxJumps(), powers.has('wallRun'), yarnHooks(), powers.has('glideCape'));
+  const zipBefore = body.zip;
+  step(body, { ...inp, wind: obs.wind, lift: obs.lift }, dt, allBoxes(), maxJumps(), powers.has('wallRun'), yarnHooks(), powers.has('glideCape'), mission.ziplines ?? []);
+  if (body.zip && !zipBefore) {
+    audio.play('swipe');
+    fx.sparkle(body.x, body.y + 1.6, body.z, 0xdfe6ee);
+  }
   if (body.gliding && !glidingBefore) {
     audio.play('bounce');
     fx.sparkle(body.x, body.y + 1, body.z, 0xff5060);
@@ -849,6 +866,7 @@ function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; s
   if (time > safeUntil && events.includes('laser')) return hurt(s, '🚨 You tripped the Rat Gang laser! Run under it when it is high, or jump over it when it is low.');
   if (time > safeUntil && events.includes('swing')) return hurt(s, '🪧 Bonk! The swinging sign knocked you back. Wait until it swings to the side.');
   if (time > safeUntil && events.includes('pot')) return hurt(s, '🪴 Bonk! A flower pot! When you see a growing shadow, step out of it.');
+  if (time > safeUntil && events.includes('firework')) return hurt(s, '🎆 POP! A firework burst right next to you. Wait for the boom, then go.');
   if (time > safeUntil && events.includes('press')) return hurt(s, '🧀 Squish! The cheese press came down. Wait for it to go UP, then run under it.');
   if (time > safeUntil && events.includes('barrel')) return hurt(s, '🛢 A barrel rolled into you! Jump over them as they come.');
   if (hasFallen(body)) {
@@ -1191,6 +1209,11 @@ function frame(now: number) {
   }
   // wall run: lean into the wall and leave a trail of purple sparkles
   if (state && state.status === 'playing') {
+    // hanging from a zip line: paws up, legs swinging
+    if (body.zip) {
+      miko.body.rotation.x = -0.5 + Math.sin(time * 8) * 0.08;
+      miko.legs.forEach((l, i) => (l.rotation.x = 0.8 + Math.sin(time * 10 + i) * 0.2));
+    }
     miko.root.rotation.z = body.onWall ? Math.sin(time * 30) * 0.05 + 0.25 * (body.x > 0 ? -1 : 1) : 0;
     if (body.onWall && (wallSparkle -= dt) <= 0) {
       wallSparkle = 0.06;
@@ -1403,6 +1426,10 @@ function drawRobot(s: RobotState, m: RobotModel, dt: number) {
 (window as unknown as { __game: unknown }).__game = {
   get robot() {
     return rb;
+  },
+  /** The moving obstacles (for browser tests). */
+  get obstacles() {
+    return obs;
   },
   /** Where the stolen scroll is lying, once a boss gives up. */
   get scroll() {

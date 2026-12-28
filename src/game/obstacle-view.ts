@@ -1,6 +1,6 @@
 // 3D models for the rooftop obstacles. The rules live in obstacles.ts; this file only draws them.
 import * as THREE from 'three';
-import { BARREL_RADIUS, BLADE_HEIGHT, CRUMBLE_SHAKE, PRESS_UP, SIGN_SIZE, type Obstacles } from './obstacles';
+import { BARREL_RADIUS, BLADE_HEIGHT, CRUMBLE_SHAKE, FIREWORK_BURST, PRESS_UP, SIGN_SIZE, cyclePhase, type Obstacles } from './obstacles';
 import { PALETTE, block, mat } from './style';
 
 interface Views {
@@ -20,6 +20,8 @@ interface Views {
   turntables: THREE.Group[];
   presses: { head: THREE.Group; rod: THREE.Mesh; warn: THREE.MeshBasicMaterial }[];
   updrafts: { column: THREE.Mesh; wisps: THREE.Mesh[] }[];
+  lanterns: THREE.Group[][];
+  fireworks: { rocket: THREE.Mesh; trail: THREE.Mesh; sparks: THREE.Mesh[]; flash: THREE.Mesh; baseY: number }[];
 }
 
 const NEON = [0x22e6ff, 0xff2e88, 0xb07cff, 0x39ff9c];
@@ -436,7 +438,68 @@ export class ObstacleView {
       scene.add(g);
       return { column, wisps };
     });
-    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings, blinks, belts, gusts, pots, barrels, turntables, presses, updrafts };
+    // floating paper lanterns: a glowing box you can stand on, with gold rims and a little tassel
+    const lanternColors = [0xd8402a, 0xe0780c, 0xc8286a];
+    const lanterns = (d.lanterns ?? []).map((c) =>
+      Array.from({ length: c.count }, (_, k) => {
+        const g = new THREE.Group();
+        const color = lanternColors[k % lanternColors.length];
+        block(g, [c.size, 0.5, c.size], mat(color, 0.12), [0, -0.25, 0]);
+        block(g, [c.size * 0.9, 0.9, c.size * 0.9], mat(color, 0.3), [0, -0.95, 0]);
+        for (const y of [0, -0.5, -1.4]) block(g, [c.size + 0.06, 0.08, c.size + 0.06], mat(0xffd23f, 0.8), [0, y, 0]);
+        block(g, [0.08, 0.5, 0.08], mat(0xffd23f, 0.6), [0, -1.7, 0]);
+        scene.add(g);
+        return g;
+      }),
+    );
+    // fireworks: a rocket with a sparkly trail whooshes up from the canal, then bursts into colored sparks
+    const fireworks = (d.fireworks ?? []).map((f, i) => {
+      const baseY = f.y - 12;
+      const rocket = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.5, 8), mat(0xff3e88, 1.5));
+      const trail = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.12, 1, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }),
+      );
+      const flash = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 20, 14),
+        new THREE.MeshBasicMaterial({ color: NEON[i % NEON.length], transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
+      );
+      flash.position.set(f.x, f.y, f.z);
+      const sparks: THREE.Mesh[] = [];
+      for (let k = 0; k < 26; k++) {
+        const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.11), new THREE.MeshBasicMaterial({ color: NEON[(i + k) % NEON.length] }));
+        const a = k * 2.4;
+        const b = Math.acos(1 - (2 * (k + 0.5)) / 26);
+        sp.userData = { dir: [Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)] };
+        sparks.push(sp);
+        scene.add(sp);
+      }
+      scene.add(rocket, trail, flash);
+      return { rocket, trail, sparks, flash, baseY };
+    });
+    // zip lines: a wire between two poles with glowing flags
+    for (const [a, b] of d.ziplines ?? []) {
+      const from = new THREE.Vector3(...a);
+      const to = new THREE.Vector3(...b);
+      const dir = to.clone().sub(from);
+      const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, dir.length(), 6), mat(0xdfe6ee, 0.4));
+      wire.position.copy(from).add(to).multiplyScalar(0.5);
+      wire.quaternion.setFromUnitVectors(this.up, dir.clone().normalize());
+      scene.add(wire);
+      for (const [p, h] of [[from, 2.4], [to, 2.4]] as const) {
+        const pole = new THREE.Group();
+        pole.position.set(p.x + 0.35, p.y - h + 0.3, p.z);
+        block(pole, [0.14, h, 0.14], mat(0x6f7896), [0, h / 2, 0]);
+        block(pole, [0.5, 0.3, 0.04], mat(0x39ff9c, 1.4), [0.28, h - 0.15, 0]);
+        scene.add(pole);
+      }
+      // little paper flags along the wire
+      for (let k = 1; k < 8; k++) {
+        const p = from.clone().lerp(to, k / 8);
+        block(scene, [0.18, 0.22, 0.02], mat(NEON[k % NEON.length], 1), [p.x, p.y - 0.15, p.z]);
+      }
+    }
+    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings, blinks, belts, gusts, pots, barrels, turntables, presses, updrafts, lanterns, fireworks };
   }
 
   /** Draw everything for this moment. Returns where flower pots just landed (for a puff of dust). */
@@ -574,6 +637,42 @@ export class ObstacleView {
       p.rod.scale.y = Math.max(0.01, top - h - 1.3);
       p.rod.position.y = h + 1.3 + (top - h - 1.3) / 2;
       p.warn.opacity = warn ? 0.35 + Math.sin(time * 30) * 0.25 : h < PRESS_UP ? 0.5 : 0.12;
+    });
+    this.v.lanterns.forEach((col, i) => {
+      const c = o.data.lanterns![i];
+      const hs = o.lanternHeights(i);
+      col.forEach((g, k) => {
+        const t = (hs[k] - c.from) / (c.to - c.from);
+        g.position.set(c.x + Math.sin(time * 1.3 + k) * 0.03, hs[k], c.z);
+        g.rotation.y = Math.sin(time * 0.8 + k * 2) * 0.15;
+        // shrink away near the top: it is drifting off into the sky
+        g.scale.setScalar(t > 0.92 ? Math.max(0.05, 1 - (t - 0.92) / 0.08) : 1);
+      });
+    });
+    this.v.fireworks.forEach((fw, i) => {
+      const f = o.data.fireworks![i];
+      const s = o.fireworkState(i);
+      const rising = s > 0 && s < 1;
+      fw.rocket.visible = fw.trail.visible = rising;
+      if (rising) {
+        const y = fw.baseY + (f.y - fw.baseY) * s;
+        fw.rocket.position.set(f.x, y, f.z);
+        fw.trail.scale.y = 2.5;
+        fw.trail.position.set(f.x, y - 1.4, f.z);
+      }
+      const t = s === 1 ? (cyclePhase(o.time, f.period, f.offset) * f.period - (f.period - FIREWORK_BURST)) / FIREWORK_BURST : -1;
+      // sparks fly out and fade a little after the burst
+      const after = t >= 0 ? t : (cyclePhase(o.time, f.period, f.offset) * f.period) / FIREWORK_BURST + 1;
+      fw.sparks.forEach((sp) => {
+        const show = after < 1.8;
+        sp.visible = show;
+        if (!show) return;
+        const dir = sp.userData.dir as number[];
+        const r = f.radius * Math.min(1.2, after * 1.4);
+        sp.position.set(f.x + dir[0] * r, f.y + dir[1] * r - after * after * 0.6, f.z + dir[2] * r);
+      });
+      (fw.flash.material as THREE.MeshBasicMaterial).opacity = t >= 0 ? 0.35 * (1 - t) + 0.1 : 0;
+      fw.flash.scale.setScalar(f.radius * (t >= 0 ? 0.6 + t * 0.4 : 1));
     });
     this.v.updrafts.forEach((u) => {
       (u.column.material as THREE.MeshBasicMaterial).opacity = 0.09 + Math.sin(time * 3) * 0.03;

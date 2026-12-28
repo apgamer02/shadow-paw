@@ -3,7 +3,8 @@ import { ch1Brutus } from './ch1-m2-brutus';
 import { ch1Squeaks } from './ch1-m3-squeaks';
 import { ch2CheeseTwins } from './ch2-m1-cheese-twins';
 import { ch2BigCheese } from './ch2-m2-big-cheese';
+import { ch2LanternFestival } from './ch2-m3-lantern-festival';
 import type { Mission } from './types';
 
 /** All missions in story order. Add new missions to this list. */
-export const MISSIONS: Mission[] = [ch1LostKitten, ch1Brutus, ch1Squeaks, ch2CheeseTwins, ch2BigCheese];
+export const MISSIONS: Mission[] = [ch1LostKitten, ch1Brutus, ch1Squeaks, ch2CheeseTwins, ch2BigCheese, ch2LanternFestival];

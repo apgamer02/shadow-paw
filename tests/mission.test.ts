@@ -100,7 +100,7 @@ describe('every mission can be played', () => {
             expect(y, `warm-air coin at ${x},${z}`).toBeLessThan(updraft.y + updraft.height + 0.5);
             continue;
           }
-          if (m.boss?.reward === 'glideCape' && !roofUnder(m.roofs, x, z) && !tile && !tower) {
+          if ((m.boss?.reward === 'glideCape' || m.startPowers?.includes('glideCape')) && !roofUnder(m.roofs, x, z) && !tile && !tower) {
             expect(y, `glide coin at ${x},${z}`).toBeLessThan(Math.max(...m.roofs.map((r) => r.top)) + 4);
             continue;
           }
