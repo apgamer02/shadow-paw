@@ -540,7 +540,7 @@ function hurt(s: MissionState, text: string) {
 function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; sprint: boolean; boost?: number }, dt: number) {
   const events = obs.update(dt, body);
   const jumpsBefore = body.jumpsUsed;
-  step(body, inp, dt, allBoxes(), maxJumps(), powers.has('wallRun'));
+  step(body, { ...inp, wind: obs.wind }, dt, allBoxes(), maxJumps(), powers.has('wallRun'));
   if (body.jumpsUsed === 2 && jumpsBefore === 1) {
     audio.play('bounce');
     fx.sparkle(body.x, body.y + 0.3, body.z, 0x9fe8ff);
@@ -573,6 +573,8 @@ function simulate(s: MissionState, inp: { x: number; z: number; jump: boolean; s
   if (time > safeUntil && events.includes('steam')) return hurt(s, '♨️ Ouch, hot steam! Watch for the hiss and glow, then cross a quiet vent.');
   if (time > safeUntil && events.includes('laser')) return hurt(s, '🚨 You tripped the Rat Gang laser! Run under it when it is high, or jump over it when it is low.');
   if (time > safeUntil && events.includes('swing')) return hurt(s, '🪧 Bonk! The swinging sign knocked you back. Wait until it swings to the side.');
+  if (time > safeUntil && events.includes('pot')) return hurt(s, '🪴 Bonk! A flower pot! When you see a growing shadow, step out of it.');
+  if (time > safeUntil && events.includes('barrel')) return hurt(s, '🛢 A barrel rolled into you! Jump over them as they come.');
   if (hasFallen(body)) {
     loseHeart(s);
     audio.play('hurt');
@@ -911,7 +913,10 @@ function frame(now: number) {
     scroll.rotation.y = time * 2;
     scroll.position.y = (mission.boss?.arena.top ?? 0) + 1.2 + Math.sin(time * 3) * 0.15;
   }
-  obsView.update(time);
+  for (const [x, y, z] of obsView.update(time)) {
+    fx.dust(x, y, z, 10);
+    if (Math.hypot(body.x - x, body.z - z) < 12) audio.play('crack');
+  }
   world.update(time, dt);
   fx.update(dt);
   world.kitten.root.position.y = mission.goal[1] + Math.abs(Math.sin(time * 4)) * 0.15;

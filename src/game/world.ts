@@ -367,6 +367,8 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
   const roofTex = roofTexture();
   const roofMat = new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.92 });
   const plankMat = new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.8 });
+  // wet, slippery roofs: shiny and a little blue, so they look different from dry ones
+  const wetMat = new THREE.MeshStandardMaterial({ map: roofTex, color: 0x9fc8ff, roughness: 0.08, metalness: 0.35, emissive: 0x1a3a6a, emissiveIntensity: 0.25 });
   // soft, calm glow: visible enough to show where you can land, not so bright it dazzles
   const edgeMat = new THREE.MeshStandardMaterial({ color: 0x2a6f80, emissive: PALETTE.landable, emissiveIntensity: 0.38, roughness: 0.6 });
   // Wall Run walls: darker brick, and calm purple paw marks (different from the cyan "you can land here" edges)
@@ -409,7 +411,14 @@ export function buildWorld(scene: THREE.Scene, mission: Mission, renderer: THREE
     const wallTop = r.top - 0.18;
     const height = wallTop - STREET_Y;
     staticMesh(scene, tiledBox(r.w, height, r.d, FACADE_TILE), pathWalls[i % pathWalls.length], [r.x, wallTop - height / 2, r.z], false, true);
-    staticMesh(scene, topTiledBox(r.w + 0.1, 0.2, r.d + 0.1, 2), roofMat, [r.x, r.top - 0.1, r.z], false, true);
+    staticMesh(scene, topTiledBox(r.w + 0.1, 0.2, r.d + 0.1, 2), r.slippery ? wetMat : roofMat, [r.x, r.top - 0.1, r.z], false, true);
+    if (r.slippery) {
+      // a yellow "slippery!" sign at the front corner
+      const sx = r.x + r.w / 2 - 0.5;
+      const sz = r.z + r.d / 2 - 0.5;
+      for (const tilt of [-0.25, 0.25]) sblock(scene, [0.5, 0.7, 0.04], mat(0xffd23f, 0.4), [sx, r.top + 0.35, sz + tilt * 0.4], true);
+      sblock(scene, [0.3, 0.3, 0.06], mat(0x15182a), [sx, r.top + 0.42, sz + 0.12]);
+    }
     addLandableEdges(scene, r, edgeMat);
     addDecor(scene, r, rnd);
   });

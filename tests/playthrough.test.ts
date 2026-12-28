@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { MISSIONS } from '../src/data/levels';
 import { missionBoxes } from '../src/data/levels/types';
-import { distToSegment, moverPhase, Obstacles } from '../src/game/obstacles';
-import { hasFallen, makeBody, step, type Box } from '../src/game/physics';
+import { distToSegment, moverPhase, Obstacles, POT_FALL } from '../src/game/obstacles';
+import { hasFallen, makeBody, PHYS, step, type Box } from '../src/game/physics';
 
 const DT = 1 / 120;
 const inside = (b: Box, x: number, z: number) => x >= b.min[0] && x <= b.max[0] && z >= b.min[2] && z <= b.max[2];
@@ -19,10 +19,26 @@ describe('robot playthrough', () => {
       const body = makeBody(m.start);
       const log: string[] = [];
       let fanHits = 0;
+      let barrelHits = 0;
+      let potHits = 0;
 
       const tick = (x: number, z: number, jump: boolean) => {
-        if (obs.update(DT, body).includes('fan')) fanHits++;
-        step(body, { x, z, jump }, DT, [...statics, ...obs.boxes()], maxJumps, wallRun);
+        const ev = obs.update(DT, body);
+        if (ev.includes('fan')) fanHits++;
+        if (ev.includes('barrel')) barrelHits++;
+        if (ev.includes('pot')) potHits++;
+        // a conveyor belt or the wind pushes Miko: lean against it, so she still goes where she wants
+        const floor = body.onGround ? body.ground : null;
+        const px = (floor?.push?.[0] ?? 0) + (obs.wind?.[0] ?? 0);
+        const pz = (floor?.push?.[1] ?? 0) + (obs.wind?.[1] ?? 0);
+        if ((px || pz) && (x || z)) {
+          const vx = x * PHYS.speed - px;
+          const vz = z * PHYS.speed - pz;
+          const l = Math.max(PHYS.speed, Math.hypot(vx, vz));
+          x = vx / l;
+          z = vz / l;
+        }
+        step(body, { x, z, jump, wind: obs.wind }, DT, [...statics, ...obs.boxes()], maxJumps, wallRun);
         expect(hasFallen(body), `fell; last steps: ${log.slice(-3).join(' | ')}`).toBe(false);
       };
 
@@ -37,6 +53,11 @@ describe('robot playthrough', () => {
           const a = obs.spinnerAngle(i);
           if (Math.abs(body.y - s.pivot[1]) < 0.1 && distToSegment(body.x, body.z, s.pivot[0], s.pivot[2], s.pivot[0] + Math.cos(a) * s.length, s.pivot[2] + Math.sin(a) * s.length) < 1.3)
             return true;
+        }
+        // a barrel rolling close
+        for (let i = 0; i < (m.barrels ?? []).length; i++) {
+          if (Math.abs(body.y - m.barrels![i].y) > 0.1) continue;
+          for (const [x, z] of obs.barrelPoints(i)) if (Math.hypot(body.x - x, body.z - z) < 1.25) return true;
         }
         const g = body.ground;
         if (inside(g, tx, tz)) return false;
@@ -73,6 +94,18 @@ describe('robot playthrough', () => {
           if (m.boss!.reward === 'wallRun') wallRun = true;
           continue;
         }
+        if ('wait' in s) {
+          // stand still until the neon tile just lit up, or the wind just stopped
+          let f = 0;
+          if (s.wait === 'blink') {
+            while (obs.blinkState(s.index) > 0 && f++ < 120 * 20) tick(0, 0, false);
+            while (obs.blinkState(s.index) === 0 && f++ < 120 * 20) tick(0, 0, false);
+          } else {
+            while (obs.gustState(s.index) !== 1 && f++ < 120 * 20) tick(0, 0, false);
+            while (obs.gustState(s.index) === 1 && f++ < 120 * 20) tick(0, 0, false);
+          }
+          continue;
+        }
         if ('ride' in s) {
           const mv = m.movers![s.ride];
           // wait for the platform at our end, step on, ride, step off
@@ -99,6 +132,9 @@ describe('robot playthrough', () => {
       expect(Math.hypot(body.x - gx, body.z - gz)).toBeLessThan(1);
       expect(body.y).toBeCloseTo(gy);
       expect(fanHits, 'the robot should be able to jump over the fan').toBe(0);
+      expect(barrelHits, 'the robot should be able to jump over the barrels').toBe(0);
+      // flower pots are about timing; the robot does not wait for them, so allow a bonk or two
+      expect(potHits, `flower pots should be dodgeable (fall time ${POT_FALL}s)`).toBeLessThan(3);
     });
   }
 });

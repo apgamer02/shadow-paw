@@ -1,6 +1,6 @@
 // 3D models for the rooftop obstacles. The rules live in obstacles.ts; this file only draws them.
 import * as THREE from 'three';
-import { BLADE_HEIGHT, CRUMBLE_SHAKE, SIGN_SIZE, type Obstacles } from './obstacles';
+import { BARREL_RADIUS, BLADE_HEIGHT, CRUMBLE_SHAKE, SIGN_SIZE, type Obstacles } from './obstacles';
 import { PALETTE, block, mat } from './style';
 
 interface Views {
@@ -12,7 +12,14 @@ interface Views {
   vents: { grate: THREE.Group; steam: THREE.Mesh; puffs: THREE.Mesh[] }[];
   lasers: { beam: THREE.Mesh; glow: THREE.Mesh; emitters: THREE.Mesh[] }[];
   swings: { arm: THREE.Group }[];
+  blinks: { tile: THREE.Group; glow: THREE.MeshStandardMaterial; ghost: THREE.Group }[];
+  belts: { chevrons: THREE.Mesh[]; u: [number, number]; len: number; speed: number; rows: number[]; perp: [number, number]; center: [number, number, number] }[];
+  gusts: { fans: THREE.Group[]; streaks: THREE.Mesh[]; leaves: THREE.Mesh[] }[];
+  pots: { pot: THREE.Group; shadow: THREE.Mesh; ring: THREE.Mesh; pigeon: THREE.Group; shelfY: number; was: number }[];
+  barrels: THREE.Group[][];
 }
+
+const NEON = [0x22e6ff, 0xff2e88, 0xb07cff, 0x39ff9c];
 
 function stripes(parent: THREE.Object3D, w: number, d: number, y: number, a: number, b: number): void {
   const n = Math.max(3, Math.round(w / 0.3));
@@ -150,11 +157,183 @@ export class ObstacleView {
       scene.add(arm);
       return { arm };
     });
-    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings };
+    // neon tiles: a glowing tile, and a faint outline that shows where it will come back
+    const blinks = (d.blinks ?? []).map((b, i) => {
+      const color = NEON[Math.round(b.offset * 10 + i) % 2 ? 1 : 0];
+      const glow = new THREE.MeshStandardMaterial({ color: 0x1a1d36, emissive: color, emissiveIntensity: 1.6, roughness: 0.4 });
+      const tile = new THREE.Group();
+      tile.position.set(b.x, b.top, b.z);
+      block(tile, [b.size, 0.25, b.size], mat(0x1a1d36), [0, -0.125, 0]);
+      const face = new THREE.Mesh(new THREE.BoxGeometry(b.size - 0.16, 0.05, b.size - 0.16), glow);
+      face.position.y = 0.02;
+      tile.add(face);
+      const ghost = new THREE.Group();
+      ghost.position.set(b.x, b.top, b.z);
+      const gm = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, depthWrite: false });
+      for (const [w, dd, x, z] of [[b.size, 0.05, 0, b.size / 2], [b.size, 0.05, 0, -b.size / 2], [0.05, b.size, b.size / 2, 0], [0.05, b.size, -b.size / 2, 0]]) {
+        const e = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, dd), gm);
+        e.position.set(x, -0.05, z);
+        ghost.add(e);
+      }
+      scene.add(tile, ghost);
+      return { tile, glow, ghost };
+    });
+    // conveyor belts: dark rubber, yellow rails, glowing arrows that move the way the belt pushes
+    const belts = (d.belts ?? []).map((b) => {
+      block(scene, [b.w, 0.3, b.d], mat(0x23252f), [b.x, b.top - 0.15, b.z]);
+      const sp = Math.hypot(b.push[0], b.push[1]) || 1;
+      const u: [number, number] = [b.push[0] / sp, b.push[1] / sp];
+      const perp: [number, number] = [-u[1], u[0]];
+      const alongX = Math.abs(u[0]) > Math.abs(u[1]);
+      // rails on the two sides the belt runs between
+      for (const s of [-1, 1]) {
+        if (alongX) block(scene, [b.w + 0.1, 0.12, 0.1], mat(0xffd23f, 0.5), [b.x, b.top + 0.04, b.z + s * (b.d / 2 + 0.02)]);
+        else block(scene, [0.1, 0.12, b.d + 0.1], mat(0xffd23f, 0.5), [b.x + s * (b.w / 2 + 0.02), b.top + 0.04, b.z]);
+      }
+      const len = alongX ? b.w : b.d;
+      const across = alongX ? b.d : b.w;
+      const rows = [-0.3, 0, 0.3].map((k) => k * across);
+      const arrowMat = mat(0xffd23f, 1.4);
+      const chevrons: THREE.Mesh[] = [];
+      const n = Math.max(3, Math.round(len / 0.9));
+      for (const _ of rows)
+        for (let k = 0; k < n; k++) {
+          for (const side of [-1, 1]) {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.32), arrowMat);
+            m.userData.k = k / n;
+            m.userData.side = side;
+            m.rotation.y = Math.atan2(u[0], u[1]) + side * 0.7;
+            chevrons.push(m);
+            scene.add(m);
+          }
+        }
+      return { chevrons, u, len, speed: sp, rows, perp, center: [b.x, b.top + 0.035, b.z] as [number, number, number] };
+    });
+    // wind blowers: a big box of fans on the upwind side, with streaks and leaves flying when the wind blows
+    const streakMat = new THREE.MeshBasicMaterial({ color: 0xdff4ff, transparent: true, opacity: 0, depthWrite: false });
+    const gusts = (d.gusts ?? []).map((g) => {
+      const sp = Math.hypot(g.push[0], g.push[1]) || 1;
+      const ux = g.push[0] / sp;
+      const uz = g.push[1] / sp;
+      const alongX = Math.abs(ux) > Math.abs(uz);
+      const span = alongX ? g.d : g.w;
+      const reach = alongX ? g.w : g.d;
+      const hx = alongX ? g.x - Math.sign(ux) * (reach / 2 + 0.4) : g.x;
+      const hz = alongX ? g.z : g.z - Math.sign(uz) * (reach / 2 + 0.4);
+      const housing = new THREE.Group();
+      housing.position.set(hx, g.y, hz);
+      housing.rotation.y = Math.atan2(ux, uz);
+      const count = Math.max(1, Math.round(span / 2.2));
+      const fans: THREE.Group[] = [];
+      block(housing, [span, 2.4, 0.7], mat(0x3a4058), [0, 1.2, -0.1]);
+      block(housing, [span + 0.1, 0.12, 0.8], mat(0xffd23f, 0.6), [0, 2.44, -0.1]);
+      for (let k = 0; k < count; k++) {
+        const fx = -span / 2 + ((k + 0.5) * span) / count;
+        block(housing, [1.9, 1.9, 0.1], mat(0x15182a), [fx, 1.2, 0.26]);
+        const fan = new THREE.Group();
+        fan.position.set(fx, 1.2, 0.33);
+        for (let b = 0; b < 4; b++) {
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.85, 0.04), mat(0xb0b7c3));
+          blade.position.set(Math.cos((b * Math.PI) / 2) * 0.42, Math.sin((b * Math.PI) / 2) * 0.42, 0);
+          blade.rotation.z = (b * Math.PI) / 2 + Math.PI / 2;
+          fan.add(blade);
+        }
+        block(fan, [0.25, 0.25, 0.1], mat(0x22e6ff, 1.5), [0, 0, 0.02]);
+        housing.add(fan);
+        fans.push(fan);
+      }
+      scene.add(housing);
+      const streaks = Array.from({ length: 18 }, (_, k) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 1.2 : 0.04, 0.04, alongX ? 0.04 : 1.2), streakMat.clone());
+        m.userData.seed = k / 18;
+        m.userData.lane = ((k * 7) % 18) / 18;
+        m.userData.h = ((k * 5) % 9) / 9;
+        scene.add(m);
+        return m;
+      });
+      const leafColors = [0xffa23c, 0x8adf5a, 0xffd23f];
+      const leaves = Array.from({ length: 10 }, (_, k) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.12), mat(leafColors[k % 3], 0.4));
+        m.userData.seed = k / 10;
+        m.userData.lane = ((k * 3) % 10) / 10;
+        m.userData.h = ((k * 7) % 10) / 10;
+        scene.add(m);
+        return m;
+      });
+      return { fans, streaks, leaves };
+    });
+    // flower pots on a high shelf, with a sleepy pigeon who keeps nudging them off
+    const pots = (d.pots ?? []).map((p) => {
+      const shelfY = p.y + 4.6;
+      block(scene, [0.14, shelfY - p.y, 0.14], mat(0x4a4f6e), [p.x + 1.6, p.y + (shelfY - p.y) / 2, p.z]);
+      block(scene, [1.9, 0.12, 0.6], mat(0x7a4e2a), [p.x + 0.7, shelfY - 0.06, p.z]);
+      const pot = new THREE.Group();
+      const clay = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.17, 0.36, 12), mat(0xc0603a));
+      clay.position.y = 0.18;
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.07, 12), mat(0xd8784a));
+      rim.position.y = 0.36;
+      pot.add(clay, rim);
+      block(pot, [0.3, 0.2, 0.3], mat(0x3faa4a, 0.2), [0, 0.48, 0]);
+      block(pot, [0.14, 0.14, 0.14], mat(0xff6fb0, 0.9), [0.05, 0.62, 0.02]);
+      scene.add(pot);
+      const pigeon = new THREE.Group();
+      pigeon.position.set(p.x + 0.75, shelfY, p.z);
+      block(pigeon, [0.34, 0.26, 0.24], mat(0x8890b0), [0, 0.16, 0]);
+      block(pigeon, [0.18, 0.18, 0.18], mat(0x9aa3c0), [-0.2, 0.34, 0]);
+      block(pigeon, [0.08, 0.04, 0.05], mat(0xffb03a), [-0.32, 0.32, 0]);
+      block(pigeon, [0.05, 0.03, 0.14], mat(0x15182a), [-0.25, 0.38, 0]);
+      scene.add(pigeon);
+      const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.75, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.set(p.x, p.y + 0.04, p.z);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.75, 28), new THREE.MeshBasicMaterial({ color: 0xff3344, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(p.x, p.y + 0.05, p.z);
+      scene.add(shadow, ring);
+      return { pot, shadow, ring, pigeon, shelfY, was: 0 };
+    });
+    // rolling barrels, and the Rat Gang barrel chute they come out of
+    const barrels = (d.barrels ?? []).map((b) => {
+      const dx = b.to[0] - b.from[0];
+      const dz = b.to[1] - b.from[1];
+      const l = Math.hypot(dx, dz) || 1;
+      const chute = new THREE.Group();
+      chute.position.set(b.from[0] - (dx / l) * 0.4, b.y, b.from[1] - (dz / l) * 0.4);
+      chute.rotation.y = Math.atan2(dx, dz);
+      block(chute, [1.3, 1.1, 0.6], mat(0x2a2e44), [0, 0.55, 0]);
+      block(chute, [1.0, 0.8, 0.05], mat(0x07070c), [0, 0.45, 0.31]);
+      block(chute, [0.24, 0.14, 0.14], mat(PALETTE.danger, 2), [0, 1.18, 0]);
+      scene.add(chute);
+      return Array.from({ length: b.count }, () => {
+        const g = new THREE.Group();
+        const spin = new THREE.Group();
+        spin.name = 'spin';
+        const wood = new THREE.Mesh(new THREE.CylinderGeometry(BARREL_RADIUS, BARREL_RADIUS, 0.9, 16), mat(0x9a5a2a));
+        wood.rotation.z = Math.PI / 2;
+        spin.add(wood);
+        for (const x of [-0.3, 0.3]) {
+          const band = new THREE.Mesh(new THREE.CylinderGeometry(BARREL_RADIUS + 0.02, BARREL_RADIUS + 0.02, 0.07, 16), mat(0x3a3f55));
+          band.rotation.z = Math.PI / 2;
+          band.position.x = x;
+          spin.add(band);
+        }
+        // a glowing Rat Gang paint mark, so you can see it spin
+        block(spin, [0.2, 0.12, 0.05], mat(PALETTE.danger, 1.2), [0, 0, BARREL_RADIUS + 0.01]);
+        spin.position.y = BARREL_RADIUS;
+        g.add(spin);
+        g.rotation.y = Math.atan2(dx, dz);
+        g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
+        scene.add(g);
+        return g;
+      });
+    });
+    this.v = { movers, bouncers, crumbles, spinners, searchlights, vents, lasers, swings, blinks, belts, gusts, pots, barrels };
   }
 
-  update(time: number): void {
+  /** Draw everything for this moment. Returns where flower pots just landed (for a puff of dust). */
+  update(time: number): [number, number, number][] {
     const o = this.obs;
+    const landed: [number, number, number][] = [];
     this.v.movers.forEach((g, i) => {
       const b = o.moverBoxes[i];
       g.position.set((b.min[0] + b.max[0]) / 2, b.max[1], (b.min[2] + b.max[2]) / 2);
@@ -202,5 +381,81 @@ export class ObstacleView {
       s.beam.scale.set(1, s.lamp.distanceTo(target), 1);
       s.beam.quaternion.setFromUnitVectors(this.up, s.lamp.clone().sub(target).normalize());
     });
+    this.v.blinks.forEach((b, i) => {
+      const s = o.blinkState(i);
+      // blinking fast as a warning before it goes out
+      b.tile.visible = s === 1 || (s > 0 && Math.floor(time * 10) % 2 === 0);
+      b.glow.emissiveIntensity = s === 1 ? 1.6 : 2.4;
+      b.ghost.visible = s === 0;
+    });
+    this.v.belts.forEach((b) => {
+      const n = b.chevrons.length / (b.rows.length * 2);
+      b.chevrons.forEach((m, j) => {
+        const row = b.rows[Math.floor(j / (n * 2))];
+        const t = ((m.userData.k as number) + (time * b.speed) / b.len) % 1;
+        const a = (t - 0.5) * b.len * 0.92;
+        const side = m.userData.side as number;
+        // two little bars make one arrow (a "V" pointing the way the belt moves)
+        const back = -0.1;
+        m.position.set(b.center[0] + b.u[0] * (a + back) + b.perp[0] * (row + side * 0.11), b.center[1], b.center[2] + b.u[1] * (a + back) + b.perp[1] * (row + side * 0.11));
+      });
+    });
+    this.v.gusts.forEach((g, i) => {
+      const data = o.data.gusts![i];
+      const s = o.gustState(i);
+      g.fans.forEach((f) => (f.rotation.z -= s === 1 ? 0.6 : s > 0 ? 0.25 : 0.03));
+      const sp = Math.hypot(data.push[0], data.push[1]) || 1;
+      const ux = data.push[0] / sp;
+      const uz = data.push[1] / sp;
+      const alongX = Math.abs(ux) > Math.abs(uz);
+      const reach = alongX ? data.w : data.d;
+      const span = alongX ? data.d : data.w;
+      const place = (m: THREE.Mesh, speed: number, lift: number) => {
+        const t = ((m.userData.seed as number) + time * speed) % 1;
+        const along = (t - 0.5) * reach;
+        const across = ((m.userData.lane as number) - 0.5) * span * 0.9;
+        m.position.set(data.x + (alongX ? along * Math.sign(ux) : across), data.y + 0.3 + (m.userData.h as number) * lift + Math.sin(time * 9 + along) * 0.1, data.z + (alongX ? across : along * Math.sign(uz)));
+        return t;
+      };
+      g.streaks.forEach((m) => {
+        const t = place(m, 1.6, data.height - 0.6);
+        (m.material as THREE.MeshBasicMaterial).opacity = s === 1 ? 0.45 * Math.sin(Math.PI * t) : 0;
+      });
+      g.leaves.forEach((m) => {
+        m.visible = s > 0;
+        place(m, s === 1 ? 1.3 : 0.35, s === 1 ? data.height - 0.6 : 0.8);
+        m.rotation.set(time * 7 + (m.userData.seed as number) * 9, time * 5, 0);
+      });
+    });
+    this.v.pots.forEach((p, i) => {
+      const data = o.data.pots![i];
+      const f = o.potFall(i);
+      if (p.was > 0.9 && f === 0) landed.push([data.x, data.y, data.z]);
+      p.was = f;
+      const y = f > 0 ? p.shelfY - (p.shelfY - data.y) * f * f : p.shelfY;
+      const x = f > 0 ? data.x : data.x + 0.05;
+      p.pot.position.set(x, y, data.z);
+      p.pot.rotation.z = f * 2.5;
+      // (the pigeon has lots of pots: a new one is on the shelf right after one falls)
+      (p.shadow.material as THREE.MeshBasicMaterial).opacity = f > 0 ? 0.25 + f * 0.4 : 0;
+      p.shadow.scale.setScalar(f > 0 ? 0.4 + f * 0.6 : 1);
+      (p.ring.material as THREE.MeshBasicMaterial).opacity = f > 0 ? 0.4 + f * 0.5 : 0;
+      // the pigeon leans over and nudges the pot right before it falls
+      const left = (1 - ((((o.time + data.offset) % data.period) + data.period) % data.period) / data.period) * data.period;
+      p.pigeon.rotation.z = left < 1.6 && f === 0 ? Math.sin(time * 14) * 0.25 : 0;
+    });
+    this.v.barrels.forEach((lane, i) => {
+      const pts = o.barrelPoints(i);
+      const data = o.data.barrels![i];
+      const len = Math.hypot(data.to[0] - data.from[0], data.to[1] - data.from[1]);
+      lane.forEach((g, k) => {
+        const [x, z, t] = pts[k];
+        g.position.set(x, data.y, z);
+        g.getObjectByName('spin')!.rotation.x = (t * len) / BARREL_RADIUS;
+        // grows out of the chute and shrinks away at the far edge
+        g.scale.setScalar(Math.min(1, t * 12, (1 - t) * 12));
+      });
+    });
+    return landed;
   }
 }

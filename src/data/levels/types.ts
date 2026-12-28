@@ -19,6 +19,8 @@ export interface Roof {
    * 'wall' is a tall, thin brick wall with glowing paw marks: with the Wall Run power Miko runs along its side.
    */
   kind?: 'building' | 'plank' | 'wall';
+  /** A wet, shiny roof where Miko slides. */
+  slippery?: boolean;
 }
 
 export interface Guard {
@@ -46,6 +48,8 @@ export interface Tip {
 export type RouteStep =
   | { to: Vec3; jumpAt?: number; bounce?: boolean; /** press jump again in the air (double jump) */ double?: boolean; /** jump off the end of a run-wall */ wall?: boolean }
   | { ride: number }
+  /** stand still until a neon tile just lit up, or a wind gust just stopped */
+  | { wait: 'blink' | 'gust'; index: number }
   | { defeatBoss: true };
 
 export interface Mission extends ObstacleData {
@@ -82,6 +86,7 @@ export const roofToBox = (r: Roof): Box => ({
   min: [r.x - r.w / 2, r.kind === 'plank' ? r.top - 0.2 : -40, r.z - r.d / 2],
   max: [r.x + r.w / 2, r.top, r.z + r.d / 2],
   ...(r.kind === 'wall' ? { runWall: true } : {}),
+  ...(r.slippery ? { slippery: true } : {}),
 });
 
 /** Where solid decorations sit on a roof. Shared by the 3D world and the physics, so what you see is what you can stand on. */
